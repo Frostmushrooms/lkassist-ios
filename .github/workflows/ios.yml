@@ -10,8 +10,16 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (direct download)
+        run: |
+          curl -L -sS https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          mkdir -p /tmp/bin
+          cp -R /tmp/xcodegen/xcodegen/bin/xcodegen /tmp/bin/xcodegen
+          cp -R /tmp/xcodegen/xcodegen/share /usr/local/share/ 2>/dev/null || true
+          chmod +x /tmp/bin/xcodegen
+          echo "/tmp/bin" >> $GITHUB_PATH
+          /tmp/bin/xcodegen --version
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build unsigned app
