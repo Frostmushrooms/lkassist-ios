@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="format-detection" content="telephone=no" />
+<title>滑块验证</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: transparent; overflow: hidden;
+    font-family: -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #tip {
+    position: fixed; left: 0; right: 0; top: 46%;
+    text-align: center; color: #ffffff; font-size: 14px; letter-spacing: .5px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+  }
+  #err {
+    position: fixed; left: 26px; right: 26px; top: 40%;
+    padding: 16px 18px; border-radius: 14px;
+    background: #dc2626; color: #fff; font-size: 13px; line-height: 1.6;
+    text-align: center; display: none;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .3);
+  }
+  #err-close {
+    margin-top: 12px; padding: 9px 26px; border: 0; border-radius: 999px;
+    background: rgba(255, 255, 255, .22); color: #fff; font-size: 13px;
+  }
+  #captcha-box {
+    position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  /* 极验 bind 模式不会多渲染浮动按钮；这里只兜底隐藏真正的浮动图标，注意不能
+     用 [class*="geetest_bind"] 这类宽匹配 —— 滑块根容器本身就带 geetest_bind 类，
+     一并隐藏会导致整个弹窗 0x0 消失。 */
+  .geetest_float_btn { display: none !important; }
+  /* 弹窗圆角，贴近 iOS 观感 */
+  .geetest_box, .geetest_panel, .geetest_window { border-radius: 16px !important; }
+</style>
+</head>
+<body>
+  <div id="tip">正在加载滑块验证…</div>
+  <div id="captcha-box"></div>
+  <div id="err"><div id="err-msg"></div><button id="err-close">关 闭</button></div>
+<script>
+(function () {
+  var tip = document.getElementById('tip');
+  var errBox = document.getElementById('err');
+  var errMsg = document.getElementById('err-msg');
+  var finished = false, shown = false;
+
+  function bridge(fn, arg) {
+    try {
+      var b = window.LynkCaptchaBridge;
+      if (b && typeof b[fn] === 'function') b[fn](arg == null ? '' : String(arg));
+    } catch (e) {}
+  }
+
+  function fail(msg) {
+    if (finished) return;
+    tip.style.display = 'none';
+    errBox.style.display = 'block';
+    errMsg.textContent = msg;
+  }
+
+  document.getElementById('err-close').onclick = function () { bridge('onCaptchaClose', '1'); };
+
+  var cfgRaw = '';
+  try { cfgRaw = window.LynkCaptchaBridge ? window.LynkCaptchaBridge.getConfig() : ''; } catch (e) {}
+  if (!cfgRaw) { fail('未获取到极验配置，请关闭后重试'); return; }
+
+  var cfg;
+  try { cfg = JSON.parse(cfgRaw); } catch (e) { fail('极验配置解析失败'); return; }
+  if (cfg.code !== 'success' || !cfg.captchaId) { fail(cfg.message || '极验配置无效'); return; }
+
+  var apiHost = cfg.apiServerHost || 'captcha4.geely.com';
+  var scene = cfg.scene || 'mobileLoginSendsms';
+
+  function emit(validate) {
+    var v = validate || {};
+    var payload = {
+      lotNumber: v.lot_number || '',
+      captchaOutput: v.captcha_output || '',
+      passToken: v.pass_token || '',
+      genTime: v.gen_time || '',
+      scene: scene
+    };
+    finished = true;
+    tip.style.display = 'none';
+    bridge('onCaptchaReady', JSON.stringify(payload));
+  }
+
+  /* 判断极验弹窗是否真的渲染出来了（拿到真实宽高才算） */
+  function popupVisible() {
+    var sels = ['.geetest_box', '.geetest_panel', '.geetest_window', '.geetest_slider'];
+    for (var i = 0; i < sels.length; i++) {
+      var el = document.querySelector(sels[i]);
+      if (!el) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width > 100 && r.height > 60) return true;
+    }
+    return false;
+  }
+
+  /* 诊断：把页面里所有极验节点尺寸打到 logcat，方便定位渲染问题 */
+  function dumpDom(tag) {
+    try {
+      var nodes = document.querySelectorAll('[class*="geetest"],[id*="geetest"]');
+      var out = [];
+      for (var i = 0; i < nodes.length && i < 30; i++) {
+        var el = nodes[i], r = el.getBoundingClientRect();
+        out.push((el.className || el.id || '?') + '=' + Math.round(r.width) + 'x' + Math.round(r.height));
+      }
+      console.log('DOM[' + tag + '] ' + out.join(' | '));
+    } catch (e) {}
+  }
+
+  /* 兜底：点一下极验自己渲染的触发器（真被渲染成浮动按钮时也能立刻弹出） */
+  function clickTrigger() {
+    var nodes = document.querySelectorAll('[class*="geetest"] *');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.children && el.children.length) continue;
+      if (/点击.*验证|开始验证/.test(el.textContent || '')) {
+        try { el.click(); return true; } catch (e) {}
+      }
+    }
+    return false;
+  }
+
+  var tries = 0;
+  function poke(captcha) {
+    if (finished) return;
+    if (popupVisible()) {
+      shown = true;
+      tip.style.display = 'none';
+      bridge('onCaptchaShown', '1');
+      return;
+    }
+    try { captcha.showBox(); } catch (e) {}
+    setTimeout(function () {
+      if (finished) return;
+      if (popupVisible()) {
+        shown = true;
+        tip.style.display = 'none';
+        bridge('onCaptchaShown', '1');
+        return;
+      }
+      clickTrigger();
+      tries++;
+      if (tries === 3) dumpDom('try3');
+      if (tries < 10) poke(captcha);
+      else if (!shown) fail('滑块未能弹出，请关闭后重试');
+    }, 300);
+  }
+
+  function onReady(captcha) {
+    window.__captchaObj = captcha;
+    try {
+      captcha.onSuccess(function () { emit(captcha.getValidate()); });
+    } catch (e) {}
+    try { captcha.onError(function () { fail('滑块验证出错，请关闭后重试'); }); } catch (e) {}
+    try { captcha.onClose(function () { if (!finished) bridge('onCaptchaClose', '1'); }); } catch (e) {}
+    // v4 必须把组件挂到页面上才会真正渲染（不 appendTo 只有内部状态机，DOM 里是 0 高）
+    try { captcha.appendTo('#captcha-box'); } catch (e) { console.log('appendTo fail: ' + e); }
+    setTimeout(function () { dumpDom('after-append'); }, 400);
+    try { captcha.onReady(function () { poke(captcha); }); } catch (e) {}
+    poke(captcha);
+  }
+
+  function loadSdk() {
+    var s = document.createElement('script');
+    s.src = 'https://' + apiHost + '/www/gt4.js';
+    s.onload = function () {
+      var init = (typeof window.initGeetest4 === 'function') ? window.initGeetest4
+        : (typeof window.initGeetest === 'function' ? window.initGeetest : null);
+      if (!init) { fail('极验 SDK 初始化函数缺失'); return; }
+      try {
+        init({
+          captchaId: cfg.captchaId,
+          product: 'bind',           // bind：挂到容器上 + 可用 showBox() 主动弹，不显示右下角浮动图标
+          protocol: 'https://',
+          apiServers: [apiHost],
+          language: 'zho',
+          hideBar: ['close']
+        }, onReady);
+      } catch (e) {
+        fail('极验初始化失败：' + e);
+      }
+    };
+    s.onerror = function () { fail('极验 SDK 加载失败，请检查网络后重试'); };
+    document.head.appendChild(s);
+  }
+
+  /* 供原生层主动再弹一次 */
+  window.__lynkShowCaptcha = function () {
+    if (window.__captchaObj) {
+      try { window.__captchaObj.showBox(); return true; } catch (e) {}
+    }
+    return false;
+  };
+
+  loadSdk();
+})();
+</script>
+</body>
+</html>
