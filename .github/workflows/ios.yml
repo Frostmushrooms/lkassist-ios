@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen (direct download)
@@ -16,7 +16,6 @@ jobs:
           unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
           mkdir -p /tmp/bin
           cp -R /tmp/xcodegen/xcodegen/bin/xcodegen /tmp/bin/xcodegen
-          cp -R /tmp/xcodegen/xcodegen/share /usr/local/share/ 2>/dev/null || true
           chmod +x /tmp/bin/xcodegen
           echo "/tmp/bin" >> $GITHUB_PATH
           /tmp/bin/xcodegen --version
