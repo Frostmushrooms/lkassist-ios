@@ -32,7 +32,7 @@ struct RootView: View {
             .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 4)
-            .background(Color.white.shadow(.drop(color: Color.black.opacity(0.06), radius: 8, y: -2)))
+            .background(Color.white.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
         }
     }
 
