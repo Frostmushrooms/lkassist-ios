@@ -153,7 +153,7 @@ struct VehicleView: View {
             VStack(spacing: 5) {
                 ZStack {
                     Circle().fill(primary ? AppColor.brand : AppColor.brandSoft).frame(width: 44, height: 44)
-                    Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(primary ? .white : AppColor.brand)
+                    Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(primary ? Color.white : AppColor.brand)
                 }
                 Text(title).font(.system(size: 10, weight: primary ? .bold : .semibold))
                     .foregroundColor(primary ? AppColor.ink : AppColor.text2).lineLimit(1)

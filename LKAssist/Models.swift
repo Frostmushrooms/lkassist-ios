@@ -188,23 +188,23 @@ struct VehicleExtras {
         let basic = (root["basic"] as? [String: Any]) ?? (oldVs?["basicVehicleStatus"] as? [String: Any]) ?? (root["basicVehicleStatus"] as? [String: Any])
 
         let tyreWarn = ["tyrePreWarningDriver", "tyrePreWarningPassenger", "tyrePreWarningDriverRear", "tyrePreWarningPassengerRear"]
-            .compactMap { maint?[$0].flatMap(primitive) }
+            .compactMap { k in primitive(maint?[k]) }
         if !tyreWarn.isEmpty { out.tyre = tyreWarn.contains(where: { $0 != "0" && $0 != "false" }) ? "异常" : "正常" }
 
-        let voltage = maint?["voltage"].flatMap(primitive)
+        let voltage = primitive(maint?["voltage"])
         out.battery = unitText(voltage, "V") ?? numericText(findValue(root, aliases: ["batteryvoltage", "batteryvoltagevalue", "batterylevel", "12vbattery"]))
-        let preClimate = climate?["preClimateActive"].flatMap(primitive)
+        let preClimate = primitive(climate?["preClimateActive"])
         if let p = preClimate { out.ac = (p.lowercased() == "true" || p == "1") ? "已开启" : "未开启" }
-        if let trunk = safety?["trunkOpenStatus"].flatMap(primitive) {
+        if let trunk = primitive(safety?["trunkOpenStatus"]) {
             out.trunk = (trunk == "1" || trunk.lowercased() == "true") ? "已打开" : "已关闭"
         }
         let doorKeys = ["doorOpenStatusDriver", "doorOpenStatusPassenger", "doorOpenStatusDriverRear", "doorOpenStatusPassengerRear"]
-        let doorVals = doorKeys.compactMap { safety?[$0].flatMap(primitive) }
+        let doorVals = doorKeys.compactMap { primitive(safety?[$0]) }
         if !doorVals.isEmpty { out.door = doorVals.contains(where: { $0 == "1" || $0.lowercased() == "true" }) ? "有车门未关" : "全部关闭" }
         let winKeys = ["winPosDriver", "winPosPassenger", "winPosDriverRear", "winPosPassengerRear"]
-        let winVals = winKeys.compactMap { climate?[$0].flatMap(primitive) }
+        let winVals = winKeys.compactMap { primitive(climate?[$0]) }
         if !winVals.isEmpty { out.window = winVals.contains(where: { $0 != "0" && $0 != "false" }) ? "有车窗未关" : "全部关闭" }
-        if let sr = climate?["sunroofOpenStatus"].flatMap(primitive) { out.sunroof = sr == "1" ? "已关闭" : sr == "0" ? "已开启" : nil }
+        if let sr = primitive(climate?["sunroofOpenStatus"]) { out.sunroof = sr == "1" ? "已关闭" : sr == "0" ? "已开启" : nil }
 
         let temps = ["tyreTempDriver", "tyreTempPassenger", "tyreTempDriverRear", "tyreTempPassengerRear"].compactMap { primitive(findValue(root, aliases: [norm($0)])) }
         let tempWarns = ["tyreTempWarningDriver", "tyreTempWarningPassenger", "tyreTempWarningDriverRear", "tyreTempWarningPassengerRear"].compactMap { primitive(findValue(root, aliases: [norm($0)])) }
@@ -227,8 +227,8 @@ struct VehicleExtras {
             else { out.fuelPct = pct }
         }
         out.fuelTankCapacity = primitive(findValue(root, aliases: ["fueltankcapacity", "fueltankcap", "fueltank", "tankcapacity"])).flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
-        out.serviceKm = maint?["distanceToService"].flatMap(primitive)
-        out.serviceDays = maint?["daysToService"].flatMap(primitive)
+        out.serviceKm = primitive(maint?["distanceToService"])
+        out.serviceDays = primitive(maint?["daysToService"])
         if out.serviceKm != nil || out.serviceDays != nil {
             out.maintenance = [out.serviceKm.map { "\($0) km" }, out.serviceDays.map { "\($0) 天" }].compactMap { $0 }.joined(separator: " · ")
         } else {

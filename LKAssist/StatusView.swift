@@ -158,8 +158,8 @@ struct StatusView: View {
                             EngineBayItem(icon: "engine.combustion.fill", label: "机油压力", value: e.oilPressure)
                         ]
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                                EngineBayCell(item: item)
+                            ForEach(items.indices, id: \.self) { idx in
+                                EngineBayCell(item: items[idx])
                             }
                         }
                     }
