@@ -68,7 +68,7 @@ struct OfficialWebView: UIViewRepresentable {
             }
         }
 
-        private func respondObj(_ id: Int, _ obj: Any) { respond(id, jsonStr(obj)) }
+        private func respondObj(_ id: Int, _ obj: [String: Any]) { respond(id, jsonStr(obj)) }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if let wv = message.webView { webView = wv }

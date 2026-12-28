@@ -103,7 +103,7 @@ enum LynkClient {
     static func aesEncrypt(_ s: String) -> String {
         let key = Data(VEH_AES_KEY.utf8), iv = Data(VEH_AES_IV.utf8), input = Data(s.utf8)
         var out = Data(count: input.count + kCCBlockSizeAES128)
-        var num = 0
+        var num: size_t = 0
         let status = out.withUnsafeMutableBytes { outPtr -> CCCryptorStatus in
             key.withUnsafeBytes { keyPtr in
                 iv.withUnsafeBytes { ivPtr in
@@ -115,7 +115,7 @@ enum LynkClient {
                 }
             }
         }
-        if status == kCCSuccess { return out.prefix(num).base64EncodedString() }
+        if status == kCCSuccess { return out.prefix(Int(num)).base64EncodedString() }
         return input.base64EncodedString()
     }
     static func gmtDate() -> String {
