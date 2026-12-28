@@ -615,13 +615,14 @@ enum LynkClient {
         let fuelTxt = (running?["fuelLevel"] as? String) ?? ((running?["fuelLevel"] as? NSNumber)?.stringValue ?? "")
         if !fuelTxt.isEmpty {
             Store.fuelText = fuelTxt
-            if let fi = Int(Double(fuelTxt) ?? -1), fi >= 0 { Store.fuel = fi }
+            let fi = Int(Double(fuelTxt) ?? -1)
+            if fi >= 0 { Store.fuel = fi }
         } else if let n = oldBasic?["fuelLevel"] as? NSNumber {
             Store.fuel = n.intValue; Store.fuelText = n.stringValue
         }
         var range = -1
         if let n = basic?["distanceToEmpty"] as? NSNumber { range = n.intValue }
-        else if let s = basic?["distanceToEmpty"] as? String, let v = Int(Double(s) ?? -1) { range = v }
+        else if let s = basic?["distanceToEmpty"] as? String { let v = Int(Double(s) ?? -1); if v >= 0 { range = v } }
         if range < 0, let n = oldBasic?["distanceToEmpty"] as? NSNumber { range = n.intValue }
         if range >= 0 { Store.rangeKm = range }
         var lock = ""

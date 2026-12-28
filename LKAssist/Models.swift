@@ -214,7 +214,7 @@ struct VehicleExtras {
             out.tyreTemp = temps.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: "/") + "°C"
         }
         func tempValue(_ aliases: [String]) -> String? {
-            guard let raw = primitive(findValue(root, aliases: aliases.map(norm))) else { return nil }
+            guard let raw = primitive(findValue(root, aliases: Set(aliases.map(norm)))) else { return nil }
             return raw.contains("°") ? raw : raw + "°C"
         }
         out.cabinTemp = tempValue(["interiorTemp", "cabinTemp", "climateTemp", "inCarTemp", "smartTemp"])
