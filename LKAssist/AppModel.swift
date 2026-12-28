@@ -7,6 +7,8 @@ final class AppModel: ObservableObject {
     @Published var showLogin: Bool = false
     @Published var loggedIn: Bool = false
     @Published var phone: String = ""
+    @Published var displayName: String = Store.displayName
+    @Published var avatarUrl: String = Store.avatarUrl
     @Published var vehicle: VehicleInfo = AppModel.demoVehicleInfo()
     @Published var extras: VehicleExtras = VehicleExtras()
     @Published var flowText: String = ""
@@ -188,12 +190,17 @@ final class AppModel: ObservableObject {
         loggedIn = true
         phone = Store.phone
         fuelRecords = FuelLogStore.load()
+        displayName = Store.displayName
+        avatarUrl = Store.avatarUrl
         showLogin = false
         authError = nil
         toast(auto ? "已自动登录" : "登录成功")
         refreshWidgetSnapshot()
         startAutoRefresh()
-        Task { await refreshCloud(loud: true, full: true) }
+        Task {
+            await loadUserInfo()
+            await refreshCloud(loud: true, full: true)
+        }
     }
 
     func logout() {
@@ -221,6 +228,10 @@ final class AppModel: ObservableObject {
         flowText = "2.1 GB"
         fuelRecords = []
         Store.fuelLogJson = "[]"
+        Store.displayName = ""
+        Store.avatarUrl = ""
+        displayName = ""
+        avatarUrl = ""
         showFuelLog = false
         fuelStartForm = false
         refreshWidgetSnapshot()
@@ -308,6 +319,7 @@ final class AppModel: ObservableObject {
             refreshWidgetSnapshot()
             syncError = nil
             if loud { toast("已同步车辆状态") }
+            await loadUserInfo()
             await loadSignInfo(silent: !loud)
             if loud { await maybeAutoSign() }
         } catch {
@@ -315,6 +327,16 @@ final class AppModel: ObservableObject {
             if loud { toast(error.localizedDescription, error: true) }
         }
         syncing = false
+    }
+
+    func loadUserInfo() async {
+        if !loggedIn { return }
+        do {
+            let info = try await LynkClient.userInfo()
+            if !info.name.isEmpty { Store.displayName = info.name; displayName = info.name }
+            if !info.avatar.isEmpty { Store.avatarUrl = info.avatar; avatarUrl = info.avatar }
+            if !info.mobile.isEmpty { phone = info.mobile }
+        } catch { }
     }
 
     func loadSignInfo(silent: Bool) async {

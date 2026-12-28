@@ -299,6 +299,13 @@ enum LynkClient {
     }
 
     // MARK: - 极验 & 登录
+    static func userInfo() async throws -> (name: String, avatar: String, mobile: String) {
+        let txt = try await gw("GET", "/auth/user/info", query: nil, body: nil, loginSign: false, extra: ["token": Store.centerToken, "appsecret": DEFAULT_APPSECRET])
+        let j = json(txt)
+        guard let d = j["data"] as? [String: Any] else { throw LynkError.message(msgOf(txt, j)) }
+        return (str(d, "displayName"), str(d, "avatarUrl"), str(d, "mobile"))
+    }
+
     static func securityConfig() async throws -> [String: Any] {
         let txt = try await gw("GET", "/auth/v1/security/config", query: ["type": "GEE_TEST_V4"], body: nil, loginSign: true, extra: ["tenantid": "569001643002", "x-refresh-token": "true"])
         let j = json(txt)

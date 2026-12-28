@@ -19,7 +19,16 @@ struct ProfileView: View {
                                 ZStack {
                                     Circle().fill(LinearGradient(colors: [Color(hex: 0x0A70B0), Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                         .frame(width: 52, height: 52)
-                                    Text(avatarLetter).font(.system(size: 21, weight: .heavy)).foregroundColor(.white)
+                                    if let u = URL(string: model.avatarUrl), !model.avatarUrl.isEmpty {
+                                        AsyncImage(url: u) { img in
+                                            img.resizable().aspectRatio(contentMode: .fill)
+                                        } placeholder: {
+                                            Text(avatarLetter).font(.system(size: 21, weight: .heavy)).foregroundColor(.white)
+                                        }
+                                        .frame(width: 52, height: 52).clipShape(Circle())
+                                    } else {
+                                        Text(avatarLetter).font(.system(size: 21, weight: .heavy)).foregroundColor(.white)
+                                    }
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
@@ -163,7 +172,7 @@ struct ProfileView: View {
     }
 
     private var displayName: String {
-        let n = Store.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let n = model.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !n.isEmpty { return n }
         return "领克车主"
     }

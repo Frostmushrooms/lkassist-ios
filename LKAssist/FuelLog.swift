@@ -297,7 +297,7 @@ struct FuelLogView: View {
                 Image(systemName: "fuelpump.fill").font(.system(size: 34, weight: .semibold)).foregroundColor(AppColor.greenInk)
             }
             Text("还没有油耗记录").font(.system(size: 16, weight: .heavy)).foregroundColor(AppColor.ink)
-            Text("每次加满油记一笔里程和油量，\\n自动算出百公里油耗和每公里油费。")
+            Text("每次加满油记一笔里程和油量，\n自动算出百公里油耗和每公里油费。")
                 .font(.system(size: 12)).foregroundColor(AppColor.sub).multilineTextAlignment(.center).lineSpacing(4)
             Button {
                 editing = nil

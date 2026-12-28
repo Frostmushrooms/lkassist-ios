@@ -52,7 +52,8 @@ struct VehicleView: View {
             model.showLogin = true
             return
         }
-        trigger(action)
+        if action.needsConfirm { pendingConfirm = action }
+        else { Task { await model.runControl(action) } }
     }
 
     private var header: some View {
