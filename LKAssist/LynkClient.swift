@@ -102,7 +102,8 @@ enum LynkClient {
     static func b64(_ data: Data) -> String { data.base64EncodedString() }
     static func aesEncrypt(_ s: String) -> String {
         let key = Data(VEH_AES_KEY.utf8), iv = Data(VEH_AES_IV.utf8), input = Data(s.utf8)
-        var out = Data(count: input.count + kCCBlockSizeAES128)
+        let outCapacity = input.count + kCCBlockSizeAES128
+        var out = Data(count: outCapacity)
         var num: size_t = 0
         let status = out.withUnsafeMutableBytes { outPtr -> CCCryptorStatus in
             key.withUnsafeBytes { keyPtr in
@@ -110,7 +111,7 @@ enum LynkClient {
                     input.withUnsafeBytes { dataPtr in
                         CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
                                 keyPtr.baseAddress, kCCKeySizeAES128, ivPtr.baseAddress,
-                                dataPtr.baseAddress, input.count, outPtr.baseAddress, out.count, &num)
+                                dataPtr.baseAddress, input.count, outPtr.baseAddress, outCapacity, &num)
                     }
                 }
             }
