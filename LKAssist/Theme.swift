@@ -21,6 +21,9 @@ enum AppColor {
     static let blueBg = Color(hex: 0xE8F1FC)
     static let brand = Color(hex: 0x0A70B0)
     static let brandSoft = Color(hex: 0xE3F1FA)
+    static let track = Color(hex: 0xE3EBF2)
+    static let slate = Color(hex: 0x4B5A61)
+    static let slateBg = Color(hex: 0xEDF2F4)
 }
 
 extension Color {

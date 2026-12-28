@@ -15,6 +15,11 @@ targets:
           - Info.plist
           - Resources
           - Assets
+          - LKAssist.entitlements
+      - path: Shared
+    dependencies:
+      - target: SuixingWidgets
+        embed: true
     resources:
       - path: LKAssist/Resources
       - path: LKAssist/Assets
@@ -30,15 +35,45 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: LKAssist/LKAssist.entitlements
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGNING_ALLOWED: NO
         DEVELOPMENT_TEAM: ""
+  SuixingWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: SuixingWidgets
+        excludes:
+          - Info.plist
+          - SuixingWidgets.entitlements
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.frostmushrooms.suixing.widgets
+        PRODUCT_NAME: SuixingWidgets
+        INFOPLIST_FILE: SuixingWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        SWIFT_SUPPRESS_WARNINGS: YES
+        SWIFT_ENABLE_BATCH_MODE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        CODE_SIGN_ENTITLEMENTS: SuixingWidgets/SuixingWidgets.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        DEVELOPMENT_TEAM: ""
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: NO
 schemes:
   LKAssist:
     build:
       targets:
         LKAssist: all
+        SuixingWidgets: all
     run:
       config: Debug
     archive:

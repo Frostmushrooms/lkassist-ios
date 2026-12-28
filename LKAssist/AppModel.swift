@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
     @Published var fuelRecords: [FuelRecord] = []
     @Published var showFuelLog: Bool = false
     @Published var fuelStartForm: Bool = false
+    @Published var pendingWidgetAction: CommandAction? = nil
 
     // 签到
     @Published var signedToday: Bool = false
@@ -69,6 +70,7 @@ final class AppModel: ObservableObject {
             vehicle = AppModel.demoVehicleInfo()
             extras = VehicleExtras.parse(vehicle.statusJson)
             flowText = "2.1 GB"
+            refreshWidgetSnapshot()
         }
     }
 
@@ -111,6 +113,7 @@ final class AppModel: ObservableObject {
         vehicle = v
         extras = VehicleExtras.parse(v.statusJson)
         flowText = Store.flowText
+        refreshWidgetSnapshot()
     }
 
     func toast(_ text: String, error: Bool = false) {
@@ -188,6 +191,7 @@ final class AppModel: ObservableObject {
         showLogin = false
         authError = nil
         toast(auto ? "已自动登录" : "登录成功")
+        refreshWidgetSnapshot()
         startAutoRefresh()
         Task { await refreshCloud(loud: true, full: true) }
     }
@@ -219,7 +223,32 @@ final class AppModel: ObservableObject {
         Store.fuelLogJson = "[]"
         showFuelLog = false
         fuelStartForm = false
+        refreshWidgetSnapshot()
         toast("已退出登录，当前为游客体验")
+    }
+
+    // MARK: - 桌面小组件深链
+    func handleDeepLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "suixing" else { return }
+        let full = (url.host ?? "") + url.path
+        if full.contains("fuel") {
+            openFuelLog(startForm: false)
+            return
+        }
+        if full.contains("service") {
+            selectedTab = 3
+            return
+        }
+        selectedTab = 0
+        if full.contains("toggle_lock") {
+            pendingWidgetAction = vehicle.locked == false ? .lock : .unlock
+        } else if full.contains("start") {
+            pendingWidgetAction = extras.engineRunning ? .engineStop : .engineStart
+        } else if full.contains("horn") {
+            pendingWidgetAction = .horn
+        } else if full.contains("light") {
+            pendingWidgetAction = .light
+        }
     }
 
     // MARK: - 免责声明 / 油耗记录
@@ -251,6 +280,7 @@ final class AppModel: ObservableObject {
         }
         FuelLogStore.save(next)
         fuelRecords = next
+        refreshWidgetSnapshot()
         toast("油耗记录已保存")
     }
 
@@ -258,6 +288,7 @@ final class AppModel: ObservableObject {
         let next = fuelRecords.filter { $0.id != id }
         FuelLogStore.save(next)
         fuelRecords = next
+        refreshWidgetSnapshot()
         toast("已删除油耗记录")
     }
 
@@ -274,6 +305,7 @@ final class AppModel: ObservableObject {
             try await LynkClient.syncStatus()
             await LynkClient.syncFlow()
             loadVehicleFromStore()
+            refreshWidgetSnapshot()
             syncError = nil
             if loud { toast("已同步车辆状态") }
             await loadSignInfo(silent: !loud)

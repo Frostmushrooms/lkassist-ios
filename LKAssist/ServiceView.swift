@@ -238,6 +238,7 @@ private struct MaintenancePlanSheet: View {
                     if Store.maintLastKm >= 0 && !Store.maintLastDate.isEmpty {
                         SoftButton(title: "恢复云端提醒", action: {
                             Store.maintLastKm = -1; Store.maintLastDate = ""
+                            model.refreshWidgetSnapshot()
                             presentationMode.wrappedValue.dismiss()
                         }, bg: AppColor.bg, fg: AppColor.text2, height: 46)
                     } else {
@@ -280,6 +281,7 @@ private struct MaintenancePlanSheet: View {
         guard let ck = Int(cycleKm), ck > 0 else { error = "保养周期里程需为正整数"; return }
         guard let cm = Int(cycleMonths), cm > 0 else { error = "保养周期时间需为正整数"; return }
         Store.maintLastKm = lk; Store.maintLastDate = lastDate; Store.maintCycleKm = ck; Store.maintCycleMonths = cm
+        model.refreshWidgetSnapshot()
         presentationMode.wrappedValue.dismiss()
     }
 }

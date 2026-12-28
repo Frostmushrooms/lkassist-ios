@@ -41,6 +41,18 @@ struct VehicleView: View {
         .sheet(isPresented: $showVin) {
             VinDetailSheet(vin: model.vehicle.vin)
         }
+        .onAppear { consumeWidgetAction() }
+        .onChange(of: model.pendingWidgetAction) { _ in consumeWidgetAction() }
+    }
+
+    private func consumeWidgetAction() {
+        guard let action = model.pendingWidgetAction else { return }
+        model.pendingWidgetAction = nil
+        if !model.loggedIn {
+            model.showLogin = true
+            return
+        }
+        trigger(action)
     }
 
     private var header: some View {

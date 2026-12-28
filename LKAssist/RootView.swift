@@ -54,6 +54,9 @@ struct RootView: View {
             FuelLogView()
                 .environmentObject(model)
         }
+        .onOpenURL { url in
+            model.handleDeepLink(url)
+        }
     }
 
     private var tabBar: some View {
