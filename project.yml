@@ -13,16 +13,11 @@ targets:
       - path: LKAssist
         excludes:
           - Info.plist
-          - Resources
-          - Assets
           - LKAssist.entitlements
       - path: Shared
     dependencies:
       - target: SuixingWidgets
         embed: true
-    resources:
-      - path: LKAssist/Resources
-      - path: LKAssist/Assets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.frostmushrooms.suixing
