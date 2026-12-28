@@ -35,7 +35,7 @@ struct OfficialWebView: UIViewRepresentable {
         cfg.userContentController = ucc
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
         let wv = WKWebView(frame: .zero, configuration: cfg)
-        wv.backgroundColor = AppColor.bg
+        wv.backgroundColor = UIColor(red: 0.945, green: 0.965, blue: 0.980, alpha: 1.0)
         wv.isOpaque = true
         wv.navigationDelegate = context.coordinator
         wv.allowsBackForwardNavigationGestures = true
