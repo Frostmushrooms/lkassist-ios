@@ -122,7 +122,7 @@ enum MaintenanceRepo {
         if !provided.isEmpty {
             let parts = provided.replacingOccurrences(of: "，", with: "/").replacingOccurrences(of: ",", with: "/")
                 .split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let uniq = NSOrderedSet(array: parts).array as? [String] ?? parts
+            let uniq = (NSOrderedSet(array: parts).array as? [String]) ?? parts
             if !uniq.isEmpty { return uniq.joined(separator: "/") }
         }
         let parts = orderType.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { !$0.isEmpty }
@@ -137,7 +137,7 @@ enum MaintenanceRepo {
             default: names.append(p)
             }
         }
-        let uniq = NSOrderedSet(array: names).array as? [String] ?? names
+        let uniq = (NSOrderedSet(array: names).array as? [String]) ?? names
         return uniq.isEmpty ? "维保" : uniq.joined(separator: "/")
     }
 

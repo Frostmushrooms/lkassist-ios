@@ -1,6 +1,6 @@
 name: LKAssist
 options:
-  bundleIdPrefix: com.mogu
+  bundleIdPrefix: com.frostmushrooms
   deploymentTarget:
     iOS: "15.0"
   createIntermediateGroups: true

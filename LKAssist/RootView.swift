@@ -118,12 +118,11 @@ struct DisclaimerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(LinearGradient(colors: [Color(hex: 0x0967A7), Color(hex: 0x58C7F1)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            Image(systemName: "car.side.fill").font(.system(size: 21, weight: .bold)).foregroundColor(.white)
-                        }
-                        .frame(width: 46, height: 46)
+                        Image("AppLogo")
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 46, height: 46)
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("冰霜随行").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
                             Text("使用前须知").font(.system(size: 11)).foregroundColor(AppColor.sub)

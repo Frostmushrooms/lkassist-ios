@@ -38,7 +38,20 @@ struct LoginView: View {
                         Spacer()
                     }
                     .padding(.top, 12)
-                    Spacer().frame(height: 24)
+                    Spacer().frame(height: 14)
+                    HStack(spacing: 11) {
+                        Image("AppLogo")
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 48, height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("冰霜随行").font(.system(size: 19, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text("把爱车装进手机里").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                        }
+                        Spacer()
+                    }
+                    Spacer().frame(height: 14)
                     Text("登录你的\n领克账号").font(.system(size: 28, weight: .heavy)).foregroundColor(AppColor.ink).lineSpacing(2)
                     Spacer().frame(height: 8)
                     Text("登录后同步真实车辆状态，并解锁远程车控与自动签到。").font(.system(size: 12.5)).foregroundColor(AppColor.sub)
