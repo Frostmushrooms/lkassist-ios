@@ -226,7 +226,7 @@ struct VehicleExtras {
             else if let d = Double(pct) { out.fuelPct = (d == d.rounded() ? String(format: "%.0f", d) : pct) + "%" }
             else { out.fuelPct = pct }
         }
-        out.fuelTankCapacity = primitive(findValue(root, aliases: ["fueltankcapacity", "fueltankcap", "fueltank", "tankcapacity"])).flatMap { Double($0) }.flatMap { $0 > 0 ? $0 : nil }
+        out.fuelTankCapacity = primitive(findValue(root, aliases: ["fueltankcapacity", "fueltankcap", "fueltank", "tankcapacity"])).flatMap({ Double($0) }).flatMap { $0 > 0 ? $0 : nil }
         out.serviceKm = primitive(maint?["distanceToService"])
         out.serviceDays = primitive(maint?["daysToService"])
         if out.serviceKm != nil || out.serviceDays != nil {
@@ -238,7 +238,7 @@ struct VehicleExtras {
         // 位置
         let pos = (basic?["position"] as? [String: Any]) ?? (basic?["extPosition"] as? [String: Any]) ?? (findValue(root, aliases: ["position", "extposition"]) as? [String: Any])
         func coord(_ raw: Any?, limit: Double) -> Double? {
-            guard let d = primitive(raw).flatMap { Double($0) } else { return nil }
+            guard let d = primitive(raw).flatMap({ Double($0) }) else { return nil }
             let v = abs(d) > limit ? d / 1_000_000.0 : d
             return (v >= -limit && v <= limit) ? v : nil
         }
@@ -276,7 +276,7 @@ struct VehicleExtras {
         out.coolantLevel = health(findValue(root, aliases: ["enginecoolantlevelstatus", "coolantlevelstatus", "coolantlevel"]), warn: "液位低")
         out.oilPressure = health(findValue(root, aliases: ["engineoilpressurewarning", "engineoilpressurestatus", "oilpressurewarning", "oilpressurestatus", "oilpressure"]), warn: "压力警告")
 
-        if let t = rawText(basic, "parkTime").flatMap { Double($0) } {
+        if let t = rawText(basic, "parkTime").flatMap({ Double($0) }) {
             var ms = t
             if ms > 0 && ms < 100_000_000_000 { ms *= 1000 }
             if ms >= 946_684_800_000 {
@@ -288,7 +288,7 @@ struct VehicleExtras {
                 }
             }
         }
-        if let up = rawText(root, "updateTime").flatMap { Double($0) } {
+        if let up = rawText(root, "updateTime").flatMap({ Double($0) }) {
             var ms = up
             if ms > 0 && ms < 100_000_000_000 { ms *= 1000 }
             if ms >= 946_684_800_000 {
@@ -299,7 +299,7 @@ struct VehicleExtras {
                 out.updatedText = f.string(from: Date(timeIntervalSince1970: ms / 1000))
             }
         }
-        let speed = rawText(basic, "speed").flatMap { Double($0) } ?? rawText(running, "engineSpeed", "engineRpm", "engineSpeedValue").flatMap { Double($0) }
+        let speed = rawText(basic, "speed").flatMap({ Double($0) }) ?? rawText(running, "engineSpeed", "engineRpm", "engineSpeedValue").flatMap({ Double($0) })
         out.engineRunning = (speed ?? 0) > 0.5
         return out
     }
