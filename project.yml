@@ -20,7 +20,7 @@ targets:
       - path: LKAssist/Assets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.mogu.lkassist
+        PRODUCT_BUNDLE_IDENTIFIER: com.frostmushrooms.suixing
         PRODUCT_NAME: LKAssist
         INFOPLIST_FILE: LKAssist/Info.plist
         GENERATE_INFOPLIST_FILE: NO

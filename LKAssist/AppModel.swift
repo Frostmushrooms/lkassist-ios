@@ -17,6 +17,10 @@ final class AppModel: ObservableObject {
     @Published var savedPhone: String = ""
     @Published var savedPassword: String = ""
     @Published var autoLogin: Bool = true
+    @Published var disclaimerOk: Bool = Store.disclaimerOk
+    @Published var fuelRecords: [FuelRecord] = []
+    @Published var showFuelLog: Bool = false
+    @Published var fuelStartForm: Bool = false
 
     // 签到
     @Published var signedToday: Bool = false
@@ -49,6 +53,7 @@ final class AppModel: ObservableObject {
         signTotal = Store.total
         points = Store.points
         coCoins = Store.coCoins
+        fuelRecords = loggedIn ? FuelLogStore.load() : []
         autoSign = Store.autoSign
         autoSignTime = Store.autoSignTime
         autoShare = Store.autoShare
@@ -179,6 +184,7 @@ final class AppModel: ObservableObject {
     private func finishLogin(auto: Bool) {
         loggedIn = true
         phone = Store.phone
+        fuelRecords = FuelLogStore.load()
         showLogin = false
         authError = nil
         toast(auto ? "已自动登录" : "登录成功")
@@ -209,7 +215,50 @@ final class AppModel: ObservableObject {
         vehicle = AppModel.demoVehicleInfo()
         extras = VehicleExtras.parse(vehicle.statusJson)
         flowText = "2.1 GB"
+        fuelRecords = []
+        Store.fuelLogJson = "[]"
+        showFuelLog = false
+        fuelStartForm = false
         toast("已退出登录，当前为游客体验")
+    }
+
+    // MARK: - 免责声明 / 油耗记录
+    func acceptDisclaimer() {
+        Store.disclaimerOk = true
+        disclaimerOk = true
+    }
+
+    var fuelStats: FuelStats {
+        FuelLogEngine.compute(fuelRecords)
+    }
+
+    func openFuelLog(startForm: Bool = false) {
+        fuelStartForm = startForm
+        showFuelLog = true
+    }
+
+    func closeFuelLog() {
+        showFuelLog = false
+        fuelStartForm = false
+    }
+
+    func saveFuelRecord(_ record: FuelRecord) {
+        var next = fuelRecords.filter { $0.id != record.id }
+        next.append(record)
+        next.sort { a, b in
+            if a.odometer != b.odometer { return a.odometer > b.odometer }
+            return a.timeMs > b.timeMs
+        }
+        FuelLogStore.save(next)
+        fuelRecords = next
+        toast("油耗记录已保存")
+    }
+
+    func deleteFuelRecord(_ id: String) {
+        let next = fuelRecords.filter { $0.id != id }
+        FuelLogStore.save(next)
+        fuelRecords = next
+        toast("已删除油耗记录")
     }
 
     // MARK: - 刷新

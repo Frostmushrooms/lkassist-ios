@@ -32,6 +32,25 @@ struct OfficialWebView: UIViewRepresentable {
         })();
         """
         ucc.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let h5Patch = """
+        (function(){
+          if(window.__lkH5Patch) return; window.__lkH5Patch=true;
+          var bind=function(){
+            var btns=document.querySelectorAll('.reservation_btn');
+            for(var i=0;i<btns.length;i++){
+              var b=btns[i]; if(b.__lkBound) continue; b.__lkBound=true;
+              b.addEventListener('click',function(ev){
+                ev.preventDefault(); ev.stopPropagation();
+                var tab=document.querySelector('.reservation_tab_item_active');
+                var isDrive=tab && (tab.textContent||'').indexOf('试驾')>=0;
+                try{window.location.hash = isDrive ? '#/pages/reserve/index' : '#/pages/services/index';}catch(e){}
+              },true);
+            }
+          };
+          setInterval(bind,500); bind();
+        })();
+        """
+        ucc.addUserScript(WKUserScript(source: h5Patch, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         cfg.userContentController = ucc
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
         let wv = WKWebView(frame: .zero, configuration: cfg)

@@ -3,95 +3,157 @@ import SwiftUI
 struct ProfileView: View {
     @EnvironmentObject var model: AppModel
     @State private var showAbout = false
-    @State private var webTarget: WebTarget?
     @State private var showLogoutConfirm = false
+    @State private var showVin = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HStack {
-                    Text("我的").font(.system(size: 25, weight: .heavy)).foregroundColor(AppColor.ink)
-                    Spacer()
-                }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
+                PageTitleBlock(kicker: "ACCOUNT", title: "我的", subtitle: "账号、车辆与偏好设置")
+                    .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
 
                 if model.loggedIn {
-                    AppCard(padding: 15, radius: 20) {
-                        HStack(spacing: 11) {
-                            ZStack {
-                                Circle().fill(AppColor.brandSoft).frame(width: 48, height: 48)
-                                Text("领").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.brand)
+                    AppCard(padding: 15, radius: 22) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle().fill(LinearGradient(colors: [Color(hex: 0x0A70B0), Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 52, height: 52)
+                                    Text(avatarLetter).font(.system(size: 21, weight: .heavy)).foregroundColor(.white)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(displayName).font(.system(size: 17, weight: .heavy)).foregroundColor(AppColor.ink)
+                                        PillText(text: "已登录", color: AppColor.greenInk, bg: AppColor.greenBg)
+                                    }
+                                    Text("登录账号 \(maskPhone(model.phone))").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                                }
+                                Spacer()
                             }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(maskPhone(model.phone)).font(.system(size: 16, weight: .heavy)).foregroundColor(AppColor.ink)
-                                Text("\(model.vehicle.model) · \(model.vehicle.plate.isEmpty ? "未绑定车牌" : model.vehicle.plate)")
-                                    .font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                            HStack(spacing: 8) {
+                                Text(model.vehicle.model).font(.system(size: 11, weight: .heavy)).foregroundColor(AppColor.ink)
+                                    .padding(.horizontal, 8).padding(.vertical, 4).background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
+                                Text(model.vehicle.plate.isEmpty ? "未绑定车牌" : model.vehicle.plate)
+                                    .font(.system(size: 11, weight: .semibold)).foregroundColor(AppColor.text2)
+                                Spacer()
                             }
-                            Spacer()
-                            PillText(text: "已登录", color: AppColor.greenInk, bg: AppColor.greenBg)
+                            Button { showVin = true } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "number").font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.brand)
+                                    Text("VIN \(maskVin(model.vehicle.vin))").font(.system(size: 11, weight: .semibold)).foregroundColor(AppColor.sub)
+                                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(AppColor.sub)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 8)
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 11))
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
+
+                    HStack(spacing: 9) {
+                        statCard("连续签到", "\(model.streak) 天", "签到日历")
+                        statCard("车辆", "1 辆", model.vehicle.plate.isEmpty ? "我的爱车" : model.vehicle.plate)
+                        statCard("版本", "1.0.1", "冰霜随行")
+                    }
+                    .padding(.horizontal, 16).padding(.top, 10)
                 } else {
-                    AppCard(padding: 15, radius: 20) {
-                        HStack(spacing: 11) {
-                            ZStack {
-                                Circle().fill(AppColor.brandSoft).frame(width: 48, height: 48)
-                                Text("游").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.brand)
+                    AppCard(padding: 15, radius: 22) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle().fill(AppColor.brandSoft).frame(width: 52, height: 52)
+                                    Text("游").font(.system(size: 21, weight: .heavy)).foregroundColor(AppColor.brand)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text("游客体验").font(.system(size: 17, weight: .heavy)).foregroundColor(AppColor.ink)
+                                        PillText(text: "未登录", color: AppColor.sub, bg: AppColor.bg)
+                                    }
+                                    Text("先逛逛，觉得好用再登录").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                                }
+                                Spacer()
                             }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("游客体验").font(.system(size: 16, weight: .heavy)).foregroundColor(AppColor.ink)
-                                Text("先逛逛，觉得好用再登录").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                            Button { model.showLogin = true } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("登录 / 注册领克账号").font(.system(size: 13.5, weight: .heavy)).foregroundColor(.white)
+                                    Text("同步真实车况，开启远程车控与自动签到").font(.system(size: 10.5)).foregroundColor(.white.opacity(0.88))
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(LinearGradient(colors: [Color(hex: 0x0A70B0), Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
                             }
-                            Spacer()
-                            Button("去登录") { model.showLogin = true }
-                                .font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                                .padding(.horizontal, 13).padding(.vertical, 8)
-                                .background(AppColor.brand).clipShape(Capsule())
                         }
                     }
                     .padding(.horizontal, 16)
                 }
 
-                VStack(spacing: 10) {
-                    menuCard {
-                        menuRow("person.text.rectangle", AppColor.brand, AppColor.brandSoft, "账号与安全",
-                                model.loggedIn ? "已保存账号 · 本机钥匙串记住密码" : "登录后查看账号信息") {
-                            if !model.loggedIn { model.showLogin = true } else { model.toast("凭据仅保存在本机钥匙串") }
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeaderBar(title: "账号与车辆")
+                    AppCard(padding: 0, radius: 20) {
+                        VStack(spacing: 0) {
+                            MenuListRow(icon: "person.text.rectangle", tint: AppColor.brand, bg: AppColor.brandSoft,
+                                        title: "账号与安全",
+                                        subtitle: model.loggedIn ? "已保存账号 · 本机钥匙串记住密码" : "登录后查看账号信息") {
+                                if !model.loggedIn { model.showLogin = true } else { model.toast("凭据仅保存在本机钥匙串") }
+                            }
+                            Divider().padding(.leading, 58)
+                            MenuListRow(icon: "clock.arrow.circlepath", tint: AppColor.orange, bg: AppColor.orangeBg,
+                                        title: "自动签到", subtitle: "iOS 打开 App 时按时间自动补签") { model.selectedTab = 2 }
+                            if model.loggedIn {
+                                Divider().padding(.leading, 58)
+                                MenuListRow(icon: "number", tint: AppColor.blue, bg: AppColor.blueBg,
+                                            title: "车架号 VIN", subtitle: "查看完整 VIN 并复制") { showVin = true }
+                            }
+                            Divider().padding(.leading, 58)
+                            MenuListRow(icon: "fuelpump.fill", tint: AppColor.greenInk, bg: AppColor.greenBg,
+                                        title: "油耗记录", subtitle: model.fuelRecords.isEmpty ? "还没有记录 · 记一笔真实油耗" : "\(model.fuelRecords.count) 条本机记录") {
+                                model.openFuelLog(startForm: model.fuelRecords.isEmpty)
+                            }
                         }
-                        Divider().padding(.leading, 52)
-                        menuRow("clock.arrow.circlepath", AppColor.orange, AppColor.orangeBg, "自动签到",
-                                "iOS 打开 App 时按时间自动补签") { model.selectedTab = 2 }
+                        .padding(.horizontal, 14).padding(.vertical, 2)
                     }
-                    menuCard {
-                        menuRow("arrow.down.circle", AppColor.greenInk, AppColor.greenBg, "检查更新",
-                                "发现新版本会提示下载新版 IPA") { model.toast("当前 iOS 0.2.0 · 对齐安卓 0.3.1，更新请下载新版 IPA") }
-                        Divider().padding(.leading, 52)
-                        menuRow("info.circle", AppColor.blue, AppColor.blueBg, "关于冰霜车助", "免责声明 · 用户协议 · 隐私政策") { showAbout = true }
+
+                    SectionHeaderBar(title: "应用与支持")
+                    AppCard(padding: 0, radius: 20) {
+                        VStack(spacing: 0) {
+                            MenuListRow(icon: "square.grid.2x2.fill", tint: AppColor.blue, bg: AppColor.blueBg,
+                                        title: "桌面小组件", subtitle: "车况续航 / 下次保养 / 实际油耗 / 停车位置") {
+                                model.toast("在 iPhone 桌面长按空白处 → 添加小组件 → 搜索「冰霜随行」")
+                            }
+                            Divider().padding(.leading, 58)
+                            MenuListRow(icon: "arrow.down.circle", tint: AppColor.greenInk, bg: AppColor.greenBg,
+                                        title: "检查更新", subtitle: "当前 iOS 1.0.1 · 对齐安卓 1.0.1") {
+                                model.toast("当前 iOS 1.0.1 · 已是新版，更新请下载新版 IPA 覆盖安装")
+                            }
+                            Divider().padding(.leading, 58)
+                            MenuListRow(icon: "info.circle", tint: AppColor.blue, bg: AppColor.blueBg,
+                                        title: "关于冰霜随行", subtitle: "免责声明 · 用户协议 · 隐私政策") { showAbout = true }
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 2)
                     }
+
                     if model.loggedIn {
-                        AppCard(padding: 0, radius: 16) {
+                        AppCard(padding: 0, radius: 18) {
                             Button(action: { showLogoutConfirm = true }) {
-                                Text("退出登录").font(.system(size: 14, weight: .bold)).foregroundColor(AppColor.redInk)
+                                Text("退出登录").font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.redInk)
                                     .frame(maxWidth: .infinity).frame(height: 48)
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.top, 2)
                     }
                     Text(model.loggedIn ? "登录凭据仅保存在本机 · 不会上传第三方" : "游客模式不请求云端接口、不保存账号信息\n随时可以点击上方按钮登录")
-                        .font(.system(size: 10.5)).foregroundColor(AppColor.sub).multilineTextAlignment(.center).padding(.top, 4)
+                        .font(.system(size: 10.5)).foregroundColor(AppColor.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    Spacer().frame(height: 20)
                 }
-                .padding(.top, 10)
-                Spacer().frame(height: 18)
+                .padding(.horizontal, 16).padding(.top, 4)
             }
         }
         .background(AppColor.bg.ignoresSafeArea())
-        .sheet(isPresented: $showAbout) {
-            AboutView()
-        }
-        .sheet(item: $webTarget) { t in
-            OfficialWebPage(title: t.title, urlString: t.url)
-        }
+        .sheet(isPresented: $showAbout) { AboutView() }
+        .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
         .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
             Button("取消", role: .cancel) {}
             Button("退出登录", role: .destructive) { model.logout() }
@@ -100,27 +162,24 @@ struct ProfileView: View {
         }
     }
 
-    private func menuCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .padding(.horizontal, 14).padding(.vertical, 4)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppColor.line, lineWidth: 1))
-            .padding(.horizontal, 16)
+    private var displayName: String {
+        let n = Store.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !n.isEmpty { return n }
+        return "领克车主"
     }
 
-    private func menuRow(_ icon: String, _ tint: Color, _ bg: Color, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                IconTile(systemName: icon, tint: tint, bg: bg, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13.5, weight: .bold)).foregroundColor(AppColor.ink)
-                    Text(sub).font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.sub)
+    private var avatarLetter: String {
+        let n = displayName
+        return String(n.prefix(1)).uppercased()
+    }
+
+    private func statCard(_ title: String, _ value: String, _ sub: String) -> some View {
+        AppCard(padding: 12, radius: 18) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 9.5)).foregroundColor(AppColor.sub)
+                Text(value).font(.system(size: 16, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.7)
+                Text(sub).font(.system(size: 8.5)).foregroundColor(AppColor.sub).lineLimit(1)
             }
-            .padding(.vertical, 10)
         }
     }
 }
@@ -131,18 +190,20 @@ private struct AboutView: View {
         ScrollView {
             VStack(spacing: 12) {
                 HStack {
-                    Text("关于冰霜车助").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Text("关于冰霜随行").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
                     Spacer()
                     Button("关闭") { presentationMode.wrappedValue.dismiss() }
                         .font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
                 }
                 AppCard(padding: 15, radius: 16) {
-                    Text("冰霜车助 iOS 0.2.0").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
-                    Text("对齐安卓 0.3.1 功能：密码/验证码登录、极验滑块、云端车况与发动机舱状态、远程解锁/锁车/鸣笛/闪灯/启动/熄火、全系 360 车图、定位导航、签到与积分/CO币、官方售后页面。")
+                    Text("冰霜随行 iOS 1.0.1").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Text("对齐安卓 1.0.1：全新冰蓝视觉与图标、密码/验证码登录与极验滑块、云端车况与发动机舱状态、远程解锁/锁车/鸣笛/闪灯/启动/熄火、全系 360 车图、定位导航、签到与积分/CO币、保养概览与原生维保履历、油耗记录（加满法计算/趋势/编辑删除）、车架号完整查看与复制、官方售后页面与保养标准。")
                         .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
-                    Text("OBD 蓝牙：iPhone 不支持经典蓝牙 SPP，仅安卓端提供 OBD 诊断。iOS 后台定时任务受限，自动签到只在打开 App 时补执行。")
+                    Text("桌面小组件：iOS 提供车况续航、下次保养、实际油耗、停车位置四个小组件（小/中尺寸）；首次使用请在桌面长按空白处添加。")
                         .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
-                    Text("免责声明：车辆状态、车控、签到与售后数据均来自领克云端接口，仅用于本人账号下的车辆；实际以车机与官方 App 为准。OBD 与自动签到等操作风险由用户自行承担。")
+                    Text("说明：iPhone 不支持经典蓝牙 SPP，OBD 诊断仅在安卓端提供；iOS 后台定时任务受限，自动签到只在打开 App 时补执行。")
+                        .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
+                    Text("免责声明：车辆状态、车控、签到与售后数据均来自领克云端接口，仅用于本人账号下的车辆；实际以车机与官方 App 为准。相关操作风险由用户自行承担。")
                         .font(.system(size: 11.5)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
                 }
                 AppCard(padding: 0, radius: 16) {

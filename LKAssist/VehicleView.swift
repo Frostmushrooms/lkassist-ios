@@ -4,6 +4,7 @@ import UIKit
 struct VehicleView: View {
     @EnvironmentObject var model: AppModel
     @State private var pendingConfirm: CommandAction?
+    @State private var showVin = false
 
     var body: some View {
         ScrollView {
@@ -17,6 +18,7 @@ struct VehicleView: View {
                 }
                 vehicleCard
                 statsGrid
+                FuelLogPreviewCard(onOpen: { start in model.openFuelLog(startForm: start) })
                 locationCard
                 Spacer().frame(height: 16)
             }
@@ -36,14 +38,17 @@ struct VehicleView: View {
         } message: {
             Text(pendingConfirm?.confirmText ?? "")
         }
+        .sheet(isPresented: $showVin) {
+            VinDetailSheet(vin: model.vehicle.vin)
+        }
     }
 
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.loggedIn ? "你好，\(maskPhone(model.phone))" : "你好，访客")
-                    .font(.system(size: 11.5)).foregroundColor(AppColor.sub)
-                Text(model.loggedIn ? model.vehicle.model : "我的领克 01")
+                Text("MY LYNK & CO")
+                    .font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand).tracking(1.5)
+                Text(model.loggedIn ? "我的" + model.vehicle.model.replacingOccurrences(of: "我的", with: "") : "我的领克 01")
                     .font(.system(size: 22, weight: .heavy)).foregroundColor(AppColor.ink)
                 Text(subtitle).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
             }
@@ -122,7 +127,12 @@ struct VehicleView: View {
                     .font(.system(size: 10, weight: .heavy)).foregroundColor(AppColor.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
-                Text("VIN \(maskVin(model.vehicle.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                Button { showVin = true } label: {
+                    HStack(spacing: 2) {
+                        Text("VIN \(maskVin(model.vehicle.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundColor(AppColor.sub)
+                    }
+                }
             }
             Car360View(vehicle: model.vehicle)
             Text("拖动旋转 360°").font(.system(size: 10)).foregroundColor(AppColor.sub).frame(maxWidth: .infinity)
@@ -173,9 +183,14 @@ struct VehicleView: View {
         let v = model.vehicle
         let fuelValue = v.fuelText.isEmpty ? (v.fuel >= 0 ? "\(v.fuel) L" : "—") : "\(v.fuelText) L"
         let pct: Double = Double(e.fuelPct?.replacingOccurrences(of: "%", with: "") ?? "") ?? 0
+        let gaugeColor = fuelGaugeColor(pct > 0 ? pct : nil)
+        let gaugeBg = pct > 50 ? AppColor.greenBg : (pct >= 20 ? AppColor.orangeBg : (pct > 0 ? AppColor.redBg : AppColor.blueBg))
+        let rangePct = v.rangeKm >= 0 ? min(100, Double(v.rangeKm) / 600.0 * 100) : nil
+        let rangeColor = fuelGaugeColor(rangePct)
+        let rangeBg = (rangePct ?? 0) > 50 ? AppColor.greenBg : ((rangePct ?? 0) >= 20 ? AppColor.orangeBg : ((rangePct ?? 0) > 0 ? AppColor.redBg : AppColor.blueBg))
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-            statCard("fuelpump.fill", AppColor.orange, AppColor.orangeBg, "油量", fuelValue, pct > 0 ? "约 \(Int(pct))% 剩余" : "云端油量")
-            statCard("road.lanes", AppColor.blue, AppColor.blueBg, "续航", v.rangeKm >= 0 ? "\(v.rangeKm) km" : "—", "预计可用里程")
+            statCard("fuelpump.fill", gaugeColor, gaugeBg, "油量", fuelValue, pct > 0 ? "约 \(Int(pct))% 剩余" : "云端油量")
+            statCard("road.lanes", rangeColor, rangeBg, "续航", v.rangeKm >= 0 ? "\(v.rangeKm) km" : "—", "预计可用里程")
             statCard("gauge", e.tyre == "正常" ? AppColor.greenInk : AppColor.orange, e.tyre == "正常" ? AppColor.greenBg : AppColor.orangeBg, "胎压", e.tyre ?? "—", e.tyreTemp.map { "胎温 \($0)" } ?? "胎温暂无")
             statCard("speedometer", AppColor.brand, AppColor.brandSoft, "总里程", v.mileage >= 0 ? "\(v.mileage) km" : "—", e.serviceKm.map { "距保养 \($0) km" } ?? (e.maintenance ?? "保养暂无数据"))
         }

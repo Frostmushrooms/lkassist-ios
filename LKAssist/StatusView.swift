@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StatusView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showVin = false
 
     var body: some View {
         let e = model.extras
@@ -9,10 +10,7 @@ struct StatusView: View {
         ScrollView {
             VStack(spacing: 0) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("车辆状态").font(.system(size: 25, weight: .heavy)).foregroundColor(AppColor.ink)
-                        Text("整车状态、门窗、轮胎、电气与保养").font(.system(size: 12)).foregroundColor(AppColor.sub)
-                    }
+                    PageTitleBlock(kicker: "VEHICLE STATUS", title: "车辆状态", subtitle: "整车状态、门窗、轮胎、电气与保养")
                     Spacer()
                     Button { Task { await model.refreshCloud(loud: true, full: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.brand)
@@ -69,7 +67,12 @@ struct StatusView: View {
                             .font(.system(size: 10, weight: .heavy)).foregroundColor(AppColor.ink)
                             .padding(.horizontal, 7).padding(.vertical, 3)
                             .background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
-                        Text("VIN \(maskVin(v.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                        Button { showVin = true } label: {
+                            HStack(spacing: 2) {
+                                Text("VIN \(maskVin(v.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundColor(AppColor.sub)
+                            }
+                        }
                         Spacer()
                         Text(model.loggedIn ? timeAgo(v.updatedAt) : "示例数据").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
                     }
@@ -90,7 +93,7 @@ struct StatusView: View {
                         }
                         Spacer().frame(height: 7)
                         let pct = (Double(e.fuelPct?.replacingOccurrences(of: "%", with: "") ?? "") ?? 0) / 100.0
-                        ProgressView(value: min(max(pct, 0), 1)).progressViewStyle(LinearProgressViewStyle(tint: AppColor.orange))
+                        ProgressView(value: min(max(pct, 0), 1)).progressViewStyle(LinearProgressViewStyle(tint: fuelGaugeColor(pct * 100)))
                             .scaleEffect(x: 1, y: 1.6, anchor: .center)
                         Spacer().frame(height: 14)
                         HStack {
@@ -99,9 +102,14 @@ struct StatusView: View {
                                 Text(e.avgSpeed ?? "—").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
                             }
                             Spacer()
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("平均油耗").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                                Text(e.avgFuel ?? "—").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Button { model.openFuelLog(startForm: false) } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 3) {
+                                        Text("平均油耗").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundColor(AppColor.sub)
+                                    }
+                                    Text(e.avgFuel ?? "—").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                                }
                             }
                             Spacer()
                         }
@@ -204,6 +212,7 @@ struct StatusView: View {
                 Spacer().frame(height: 18)
             }
         }
+        .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
         .background(AppColor.bg.ignoresSafeArea())
     }
 
