@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
     @Published var showFuelLog: Bool = false
     @Published var fuelStartForm: Bool = false
     @Published var pendingWidgetAction: CommandAction? = nil
+    @Published var commandInProgress: CommandAction? = nil
 
     // 签到
     @Published var signedToday: Bool = false
@@ -365,8 +366,15 @@ final class AppModel: ObservableObject {
     // MARK: - 车控
     func runControl(_ action: CommandAction) async {
         if !loggedIn { showLogin = true; return }
+        if let busy = commandInProgress {
+            toast("正在执行\(busy.title)指令，请稍候")
+            return
+        }
         if Store.vin.isEmpty { toast("还没有同步到车辆", error: true); return }
+        commandInProgress = action
+        toast("正在发送\(action.title)指令…")
         let res = await LynkClient.execute(action)
+        commandInProgress = nil
         lastControlTitle = action.title
         if res.ok {
             lastControlResult = res.msg

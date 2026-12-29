@@ -52,6 +52,10 @@ struct VehicleView: View {
             model.showLogin = true
             return
         }
+        if let busy = model.commandInProgress {
+            model.toast("正在执行\(busy.title)指令，请稍候")
+            return
+        }
         if action.needsConfirm { pendingConfirm = action }
         else { Task { await model.runControl(action) } }
     }
@@ -162,23 +166,28 @@ struct VehicleView: View {
     private var actionRow: some View {
         let primary = model.vehicle.locked == false ? CommandAction.lock : CommandAction.unlock
         let engine = model.extras.engineRunning ? CommandAction.engineStop : CommandAction.engineStart
+        let busy = model.commandInProgress
         return HStack(alignment: .top, spacing: 0) {
-            actionButton(primary == .unlock ? "lock.open.fill" : "lock.fill", primary.title, primary: true) { trigger(primary) }
-            actionButton("speaker.wave.2.fill", "鸣笛") { trigger(.horn) }
-            actionButton("lightbulb.fill", "闪灯") { trigger(.light) }
-            actionButton("light.beacon.max.fill", "鸣笛+闪灯") { trigger(.both) }
-            actionButton("power", engine.title, primary: model.extras.engineRunning) { trigger(engine) }
+            actionButton(primary == .unlock ? "lock.open.fill" : "lock.fill", primary.title, primary: true, busy: busy == primary) { trigger(primary) }
+            actionButton("speaker.wave.2.fill", "鸣笛", busy: busy == .horn) { trigger(.horn) }
+            actionButton("lightbulb.fill", "闪灯", busy: busy == .light) { trigger(.light) }
+            actionButton("light.beacon.max.fill", "鸣笛+闪灯", busy: busy == .both) { trigger(.both) }
+            actionButton("power", engine.title, primary: model.extras.engineRunning, busy: busy == engine) { trigger(engine) }
         }
     }
 
-    private func actionButton(_ icon: String, _ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(_ icon: String, _ title: String, primary: Bool = false, busy: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
                 ZStack {
-                    Circle().fill(primary ? AppColor.brand : AppColor.brandSoft).frame(width: 44, height: 44)
-                    Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(primary ? Color.white : AppColor.brand)
+                    Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : (primary ? AppColor.brand : AppColor.brandSoft)).frame(width: 44, height: 44)
+                    if busy {
+                        ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? Color.white : AppColor.brand)).scaleEffect(0.8)
+                    } else {
+                        Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(primary ? Color.white : AppColor.brand)
+                    }
                 }
-                Text(title).font(.system(size: 10, weight: primary ? .bold : .semibold))
+                Text(busy ? "执行中…" : title).font(.system(size: 10, weight: primary ? .bold : .semibold))
                     .foregroundColor(primary ? AppColor.ink : AppColor.text2).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -187,6 +196,10 @@ struct VehicleView: View {
 
     private func trigger(_ action: CommandAction) {
         if !model.loggedIn { model.showLogin = true; return }
+        if let busy = model.commandInProgress {
+            model.toast("正在执行\(busy.title)指令，请稍候")
+            return
+        }
         if action.needsConfirm { pendingConfirm = action }
         else { Task { await model.runControl(action) } }
     }
