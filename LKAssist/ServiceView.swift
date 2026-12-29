@@ -12,6 +12,7 @@ struct ServiceView: View {
     @State private var webTarget: WebTarget? = nil
     @State private var showPlan = false
     @State private var showHistory = false
+    @State private var nativeRoute: NativeServiceRoute? = nil
     @State private var officialDate: String = Store.maintOfficialDate
     @State private var officialKm: Int = Store.maintOfficialKm
     @State private var officialLoading = false
@@ -59,15 +60,15 @@ struct ServiceView: View {
                     SectionHeaderBar(title: "售后与记录", hint: "官方入口")
                     AppCard(padding: 0, radius: 20) {
                         VStack(spacing: 0) {
-                            row("calendar", AppColor.brand, AppColor.brandSoft, "保养预约", "官方售后 · 线上预约", tag: "预约") { openLogged("保养预约", urlReserve) }
+                            row("calendar", AppColor.brand, AppColor.brandSoft, "保养预约", "原生预约 · 在线门店与提交", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .booking } }
                             Divider().padding(.leading, 58)
                             row("clock.arrow.circlepath", AppColor.blue, AppColor.blueBg, "保养履历", "App 内置模板 · 领克维保接口", tag: "新模板", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { openLogged("保养履历", "", native: true) }
                             Divider().padding(.leading, 58)
-                            row("clock", AppColor.blue, AppColor.blueBg, "保养进度", "维修 / 服务进度，含车辆检查报告", tag: "进度") { openLogged("保养进度", urlProgress) }
+                            row("clock", AppColor.blue, AppColor.blueBg, "保养进度", "原生进度 · 在途工单与预约状态", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .progress } }
                             Divider().padding(.leading, 58)
-                            row("calendar.badge.clock", AppColor.greenInk, AppColor.greenBg, "预约记录", "查看我的售后预约") { openLogged("预约记录", urlReserveList + model.vehicle.vin) }
+                            row("calendar.badge.clock", AppColor.greenInk, AppColor.greenBg, "预约记录", "原生列表 · 查看与取消预约", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .appointments } }
                             Divider().padding(.leading, 58)
-                            row("bag", AppColor.orange, AppColor.orangeBg, "服务商城", "保养套餐 · 精品商城") { openLogged("服务商城", urlGoods) }
+                            row("bag", AppColor.orange, AppColor.orangeBg, "服务商城", "原生商城 · 领克售后商品", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .mall } }
                         }
                         .padding(.horizontal, 14).padding(.vertical, 2)
                     }
@@ -108,6 +109,21 @@ struct ServiceView: View {
         }
         .fullScreenCover(isPresented: $showHistory) {
             MaintenanceListView()
+        }
+        .fullScreenCover(item: $nativeRoute) { route in
+            Group {
+                switch route {
+                case .booking:
+                    NativeBookingView(onDismiss: { nativeRoute = nil }, onSubmitted: { nativeRoute = .appointments })
+                case .progress:
+                    NativeServiceProgressView(onDismiss: { nativeRoute = nil })
+                case .appointments:
+                    NativeAppointmentListView(onDismiss: { nativeRoute = nil })
+                case .mall:
+                    NativeServiceMallView(onDismiss: { nativeRoute = nil })
+                }
+            }
+            .environmentObject(model)
         }
         .task { await refreshOfficial() }
     }
