@@ -37,7 +37,7 @@ enum CommandAction: String, CaseIterable {
         case .horn: return "鸣笛"
         case .light: return "闪灯"
         case .both: return "鸣笛+闪灯"
-        case .engineStart: return "启动"
+        case .engineStart: return "启动引擎"
         case .engineStop: return "熄火"
         }
     }
@@ -52,7 +52,7 @@ enum CommandAction: String, CaseIterable {
     var command: String {
         switch self {
         case .lock: return "start"
-        case .engineStart: return "start"
+        case .engineStart: return ""
         case .engineStop: return "stop"
         default: return ""
         }
@@ -63,11 +63,11 @@ enum CommandAction: String, CaseIterable {
         case .horn: return ("rhl", "horn")
         case .light: return ("rhl", "light-flash")
         case .both: return ("rhl", "horn-light-flash")
-        case .engineStart, .engineStop: return ("engStrtType", "1")
+        case .engineStop: return ("engStrtType", "1")
         default: return nil
         }
     }
-    var durationSec: Int { self == .engineStart ? 60 : 0 }
+    var durationSec: Int { 0 }
     var confirmTitle: String {
         switch self {
         case .unlock: return "确认解锁车辆？"

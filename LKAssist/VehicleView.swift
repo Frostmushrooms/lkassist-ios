@@ -193,7 +193,7 @@ struct VehicleView: View {
             actionButton("speaker.wave.2.fill", "鸣笛", busy: busy == .horn) { trigger(.horn) }
             actionButton("lightbulb.fill", "闪灯", busy: busy == .light) { trigger(.light) }
             actionButton("light.beacon.max.fill", "鸣笛+闪灯", busy: busy == .both) { trigger(.both) }
-            actionButton("power", engine.title, primary: model.extras.engineRunning, busy: busy == engine) { trigger(engine) }
+            actionButton("power", "引擎", primary: model.extras.engineRunning, busy: busy == engine) { trigger(engine) }
         }
     }
 

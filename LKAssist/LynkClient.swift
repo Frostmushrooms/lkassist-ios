@@ -778,7 +778,8 @@ enum LynkClient {
         if let p = action.param { params = [["key": p.0, "value": p.1]] }
         var r = await control(serviceId: action.serviceId, command: action.command, params: params, durationSec: action.durationSec)
         if !r.ok && action == .engineStart {
-            let retry = await control(serviceId: "RES", command: "start", params: [["key": "engStrtType", "value": "1"]], durationSec: 60)
+            // 原厂远程启动优先 RES 空 command/空参数；被拒时再尝试 engStrtType=1
+            let retry = await control(serviceId: "RES", command: "", params: [["key": "engStrtType", "value": "1"]], durationSec: 0)
             if retry.ok { r = retry }
         }
         return r
