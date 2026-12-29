@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ProfileView: View {
     @EnvironmentObject var model: AppModel
@@ -132,9 +133,15 @@ struct ProfileView: View {
                                 model.toast("在 iPhone 桌面长按空白处 → 添加小组件 → 搜索「冰霜随行」")
                             }
                             Divider().padding(.leading, 58)
+                            MenuListRow(icon: "bubble.left.and.bubble.right.fill", tint: AppColor.brand, bg: AppColor.brandSoft,
+                                        title: "QQ 交流群", subtitle: "1121650239 · 点击复制群号") {
+                                UIPasteboard.general.string = "1121650239"
+                                model.toast("已复制 QQ 群号：1121650239")
+                            }
+                            Divider().padding(.leading, 58)
                             MenuListRow(icon: "arrow.down.circle", tint: AppColor.greenInk, bg: AppColor.greenBg,
-                                        title: "检查更新", subtitle: "当前 iOS 1.0.1 · 对齐安卓 1.0.1") {
-                                model.toast("当前 iOS 1.0.1 · 已是新版，更新请下载新版 IPA 覆盖安装")
+                                        title: "检查更新", subtitle: "当前 iOS 1.0.3 · 对齐安卓 1.0.6+") {
+                                model.toast("当前 iOS 1.0.3 · 已是新版，更新请下载新版 IPA 覆盖安装")
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "info.circle", tint: AppColor.blue, bg: AppColor.blueBg,
@@ -205,7 +212,7 @@ private struct AboutView: View {
                         .font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
                 }
                 AppCard(padding: 15, radius: 16) {
-                    Text("冰霜随行 iOS 1.0.1").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Text("冰霜随行 iOS 1.0.3").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
                     Text("对齐安卓 1.0.1：全新冰蓝视觉与图标、密码/验证码登录与极验滑块、云端车况与发动机舱状态、远程解锁/锁车/鸣笛/闪灯/启动/熄火、全系 360 车图、定位导航、签到与积分/CO币、保养概览与原生维保履历、油耗记录（加满法计算/趋势/编辑删除）、车架号完整查看与复制、官方售后页面与保养标准。")
                         .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
                     Text("桌面小组件：iOS 提供车况续航、下次保养、实际油耗、停车位置四个小组件（小/中尺寸）；首次使用请在桌面长按空白处添加。")
@@ -216,9 +223,18 @@ private struct AboutView: View {
                         .font(.system(size: 11.5)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
                 }
                 AppCard(padding: 0, radius: 16) {
-                    Link("用户协议 / 隐私政策（领克官网）", destination: URL(string: "https://www.lynkco.com.cn/zh-cn/privacy")!)
+                    VStack(spacing: 0) {
+                        Button {
+                            UIPasteboard.general.string = "1121650239"
+                        } label: {
+                            Text("QQ 交流群：1121650239（点击复制）").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                        }
+                        Divider().padding(.leading, 14)
+                        Link("用户协议 / 隐私政策（领克官网）", destination: URL(string: "https://www.lynkco.com.cn/zh-cn/privacy")!)
                         .font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
                         .frame(maxWidth: .infinity).frame(height: 46)
+                    }
                 }
                 Spacer()
             }

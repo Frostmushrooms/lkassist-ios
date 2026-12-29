@@ -107,7 +107,8 @@ struct Car360View: View {
             "http://10.10.1.6:5050/LKAssist/car360/"
         ]
         for base in bases {
-            if let img = await Car360ImageCache.shared.load(base + key + "/" + name) {
+            let suffix = base.contains("car360_v3/") ? "?v=2" : ""
+            if let img = await Car360ImageCache.shared.load(base + key + "/" + name + suffix) {
                 image = img
                 return
             }

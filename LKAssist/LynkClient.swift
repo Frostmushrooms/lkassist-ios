@@ -339,7 +339,7 @@ enum LynkClient {
     }
 
     static func loginByCode(mobile: String, code: String) async throws {
-        let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "hardwareDeviceId": deviceId(), "mobile": mobile, "deviceModel": "sdk_gphone64_arm64", "verificationCode": code]
+        let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "hardwareDeviceId": deviceId(), "deviceId": deviceId(), "mobile": mobile, "deviceModel": "sdk_gphone64_arm64", "verificationCode": code]
         let txt = try await gw("POST", "/auth/login/mobileCodeLogin", query: q, body: "{}", loginSign: false, extra: ["certifyid": ""])
         let j = json(txt)
         let token = findString(j, "token")
@@ -348,13 +348,38 @@ enum LynkClient {
         try await exchangeAndSave(centerToken: token)
     }
 
+    /// 与安卓端完全一致：登录密码使用 AES-128-CBC/PKCS7（key=iv="db2139561c9fe068"）十六进制。
+    static func encryptLoginPassword(_ plain: String) -> String {
+        let key = Data("db2139561c9fe068".utf8)
+        let iv = key
+        let input = Data(plain.utf8)
+        let outCapacity = input.count + kCCBlockSizeAES128
+        var out = Data(count: outCapacity)
+        var num: size_t = 0
+        let status = out.withUnsafeMutableBytes { outPtr -> CCCryptorStatus in
+            key.withUnsafeBytes { keyPtr in
+                iv.withUnsafeBytes { ivPtr in
+                    input.withUnsafeBytes { dataPtr in
+                        CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                                keyPtr.baseAddress, kCCKeySizeAES128, ivPtr.baseAddress,
+                                dataPtr.baseAddress, input.count, outPtr.baseAddress, outCapacity, &num)
+                    }
+                }
+            }
+        }
+        if status == kCCSuccess {
+            return out.prefix(Int(num)).map { String(format: "%02x", $0) }.joined()
+        }
+        return md5Hex(plain)
+    }
+
     static func loginByPassword(mobile: String, password: String, certifyId: String) async throws {
-        let md5 = md5Hex(password)
-        let candidates = [md5, md5.uppercased(), md5Hex(md5), password]
+        let encrypted = encryptLoginPassword(password)
+        let candidates = [encrypted]
         var lastMsg = ""
         var lastCode = ""
         for cand in candidates {
-            let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "password": cand, "hardwareDeviceId": deviceId(), "challenge": certifyId, "deviceModel": "sdk_gphone64_arm64", "username": mobile]
+            let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "password": cand, "hardwareDeviceId": deviceId(), "deviceId": deviceId(), "challenge": certifyId, "deviceModel": "sdk_gphone64_arm64", "username": mobile]
             let txt = try await gw("POST", "/auth/login/sliding/login", query: q, body: "{}", loginSign: false, extra: ["certifyid": ""])
             let j = json(txt)
             let token = findString(j, "token")
@@ -591,8 +616,8 @@ enum LynkClient {
         let seriesName = (pick["seriesName"] as? String) ?? ""
         let itemName = (pick["itemName"] as? String) ?? ""
         var model = (pick["modelName"] as? String) ?? ""
-        if !seriesName.isEmpty { model = "领克 " + seriesName }
-        else if !itemName.isEmpty { model = "领克 " + itemName }
+        if !seriesName.isEmpty { model = seriesName.hasPrefix("领克") ? seriesName : "领克 " + seriesName }
+        else if !itemName.isEmpty { model = itemName.hasPrefix("领克") ? itemName : "领克 " + itemName }
         if !model.isEmpty { Store.model = model }
         let colorName = (pick["colorName"] as? String) ?? (pick["carColor"] as? String) ?? (pick["exteriorColor"] as? String) ?? (pick["color"] as? String) ?? ""
         let colorCode = (pick["colorCode"] as? String) ?? (pick["lynkcoColorCode"] as? String) ?? (pick["carColorCode"] as? String) ?? ""
@@ -634,13 +659,32 @@ enum LynkClient {
         if range < 0, let n = oldBasic?["distanceToEmpty"] as? NSNumber { range = n.intValue }
         if range >= 0 { Store.rangeKm = range }
         var lock = ""
-        if let raw = safety?["centralLockingStatus"] as? String {
-            let s = raw.lowercased()
-            if s == "1" || s == "true" || s == "locked" { lock = "locked" }
-            else if s == "0" || s == "false" || s == "unlocked" { lock = "unlocked" }
-            else { lock = raw }
+        func normLock(_ raw: String) -> String {
+            let s = raw.lowercased().trimmingCharacters(in: .whitespaces)
+            if s == "1" || s == "true" || s == "locked" || s == "lock" || s == "已锁车" || s == "已锁" || s == "锁车" || s == "已锁定" { return "locked" }
+            if s == "0" || s == "false" || s == "unlocked" || s == "unlock" || s == "未锁车" || s == "未锁" || s == "已解锁" || s == "解锁" { return "unlocked" }
+            return ""
         }
-        if lock.isEmpty, let raw = oldBasic?["lockState"] as? String { lock = raw }
+        // 真实车况：四门锁状态在 drivingSafetyStatus.doorLockStatus*（"1"=已锁，"0"=未锁）
+        let doorLockKeys = ["doorLockStatusDriver", "doorLockStatusPassenger", "doorLockStatusDriverRear", "doorLockStatusPassengerRear"]
+        var lockedCount = 0, unlockedCount = 0
+        for k in doorLockKeys {
+            guard let raw = safety?[k] as? String else { continue }
+            let n = normLock(raw)
+            if n == "locked" { lockedCount += 1 } else if n == "unlocked" { unlockedCount += 1 }
+        }
+        if unlockedCount > 0 { lock = "unlocked" } else if lockedCount > 0 { lock = "locked" }
+        if lock.isEmpty {
+            for k in ["centralLockingStatus", "vehicleLockStatus", "lockState", "lockStatus", "doorLockStatus"] {
+                if let raw = safety?[k] as? String, !normLock(raw).isEmpty { lock = normLock(raw); break }
+            }
+        }
+        if lock.isEmpty, let raw = oldBasic?["lockState"] as? String { lock = normLock(raw) }
+        if lock.isEmpty {
+            for k in ["vehicleLockStatus", "lockState", "centralLockingStatus", "lockStatus"] {
+                if let raw = data[k] as? String, !normLock(raw).isEmpty { lock = normLock(raw); break }
+            }
+        }
         if !lock.isEmpty { Store.lockState = lock }
         let up = findNum(data, "updateTime")
         Store.updatedAt = up > 0 ? (up < 100_000_000_000 ? up : up) : Date().timeIntervalSince1970 * 1000

@@ -1,0 +1,816 @@
+import SwiftUI
+import Foundation
+import UIKit
+import Combine
+
+// MARK: - Models
+
+struct TripPoint: Identifiable, Equatable {
+    let id = UUID()
+    var lat: Double
+    var lng: Double
+    var timeMs: Double = 0
+    var speed: Double = 0
+}
+
+struct TripItem: Identifiable, Equatable {
+    var id: Int64
+    var tripId: Int64
+    var title: String
+    var subtitle: String
+    var meta: String
+    var startTimeMs: Double
+    var endTimeMs: Double
+    var distanceKm: Double
+    var durationMin: Int
+    var avgSpeed: Double?
+    var fuelL: Double?
+    var startLat: Double?
+    var startLng: Double?
+    var endLat: Double?
+    var endLng: Double?
+    var startAddress: String = ""
+    var endAddress: String = ""
+    var points: [TripPoint] = []
+    var routeLoading: Bool = false
+    var routeLoaded: Bool = false
+    var routeError: String? = nil
+}
+
+// MARK: - API / parsing
+
+enum TripService {
+    static let GRIC_HF = "https://gric-hf-api.geely.com"
+    static let AMAP_KEY = "1504e1b32cf5ef347d10ebfda3f68c5b"
+
+    static func dbl(_ v: Any?) -> Double? {
+        if let n = v as? NSNumber { return n.doubleValue }
+        if let s = v as? String { return Double(s) }
+        return nil
+    }
+    static func str(_ v: Any?) -> String {
+        if let s = v as? String { return s }
+        if let n = v as? NSNumber { return n.stringValue }
+        return ""
+    }
+    static func ms(_ v: Double) -> Double {
+        if v >= 1 && v < 99_999_999_999 { return v * 1000 }
+        return v
+    }
+    static func normCoord(_ lat0: Double, _ lng0: Double) -> (Double, Double)? {
+        if lat0 == 0 || lng0 == 0 || !lat0.isFinite || !lng0.isFinite { return nil }
+        func norm(_ v: Double) -> Double {
+            if abs(v) > 10_000_000 { return v / 3_600_000.0 }
+            if abs(v) > 1_000 { return v / 1_000_000.0 }
+            return v
+        }
+        let lat = norm(lat0), lng = norm(lng0)
+        if lat >= 3 && lat <= 60 && lng >= 60 && lng <= 150 { return (lat, lng) }
+        return nil
+    }
+    static func parsePoints(_ r: [String: Any]) -> [TripPoint] {
+        let raw = (r["trackPoints"] as? [[String: Any]]) ?? (r["trackpoints"] as? [[String: Any]]) ?? []
+        var out: [TripPoint] = []
+        for p in raw {
+            guard let lat0 = dbl(p["latitude"] ?? p["lat"]), let lng0 = dbl(p["longitude"] ?? p["lng"]) else { continue }
+            guard let c = normCoord(lat0, lng0) else { continue }
+            out.append(TripPoint(lat: c.0, lng: c.1, timeMs: ms(dbl(p["systemTime"] ?? p["time"]) ?? 0), speed: dbl(p["speed"]) ?? 0))
+        }
+        return out
+    }
+    static func parseTrips(_ j: [String: Any]) -> [TripItem] {
+        let dataObj = j["data"] as? [String: Any]
+        let arr = (dataObj?["data"] as? [[String: Any]]) ?? (j["data"] as? [[String: Any]]) ?? (j["rows"] as? [[String: Any]]) ?? []
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        f.dateFormat = "MM-dd HH:mm"
+        var out: [TripItem] = []
+        for (i, o) in arr.enumerated() {
+            let r = (o["trip"] as? [String: Any]) ?? (o["tripInfo"] as? [String: Any]) ?? o
+            let startAt = ms(dbl(r["startTime"]) ?? 0)
+            let endAt = ms(dbl(r["endTime"]) ?? 0)
+            var dist = dbl(r["traveledDistance"] ?? r["distance"] ?? r["mileage"] ?? r["tripDistance"] ?? r["totalMileage"] ?? r["mileageKm"])
+            if (dist == nil || (dist ?? 0) <= 0), let end = dbl(r["endOdometer"]), let start = dbl(r["startOdometer"]) {
+                let d = end - start
+                if d > 0 { dist = d }
+            }
+            let avg = dbl(r["avgSpeed"] ?? r["averageSpeed"] ?? r["calAvgSpeed"])
+            let fuel = dbl(r["fuelConsumption"] ?? r["fuel"] ?? r["fuelUsed"])
+            let durationMin = startAt > 0 && endAt > startAt ? Int((endAt - startAt) / 60000) : 0
+            let title: String
+            if startAt > 0 {
+                title = f.string(from: Date(timeIntervalSince1970: startAt / 1000))
+            } else {
+                let fallback = str(r["startTime"] ?? r["beginTime"] ?? r["startDate"])
+                title = fallback.isEmpty ? "行程 \(i + 1)" : fallback
+            }
+            var parts: [String] = []
+            if let d = dist {
+                parts.append((d == d.rounded() ? String(format: "%.0f", d) : String(format: "%.1f", d)) + " km")
+            } else { parts.append("里程未知") }
+            if durationMin > 0 {
+                parts.append(durationMin >= 60 ? "\(durationMin / 60) 小时 \(durationMin % 60) 分" : "\(durationMin) 分钟")
+            } else { parts.append("时长未知") }
+            if let a = avg { parts.append("均速 \(Int(a.rounded())) km/h") }
+            let meta: String
+            if let fu = fuel {
+                let s = fu == fu.rounded() ? String(format: "%.0f", fu) : String(format: "%.1f", fu)
+                meta = "油耗 \(s) L"
+            } else { meta = "" }
+            let points = parsePoints(r)
+            let first = points.first, last = points.last
+            let tripId = Int64(dbl(r["tripId"] ?? r["journalLogId"] ?? r["id"]) ?? (startAt > 0 ? startAt / 1000 : Double(i + 1)))
+            out.append(TripItem(
+                id: tripId, tripId: tripId, title: title, subtitle: parts.joined(separator: " · "), meta: meta,
+                startTimeMs: startAt, endTimeMs: endAt, distanceKm: dist ?? 0, durationMin: durationMin,
+                avgSpeed: avg, fuelL: fuel,
+                startLat: first?.lat, startLng: first?.lng, endLat: last?.lat, endLng: last?.lng,
+                points: points
+            ))
+        }
+        return out
+    }
+
+    static func fetchTrips() async throws -> [TripItem] {
+        guard !Store.gricToken.isEmpty else { throw LynkError.message("未登录") }
+        guard !Store.vin.isEmpty else { throw LynkError.message("还没有同步到车辆") }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let end = Date()
+        let start = end.addingTimeInterval(-365 * 86400)
+        let body: [String: Any] = [
+            "vin": Store.vin, "pageNum": 1, "pageSize": 30,
+            "startTime": f.string(from: start), "endTime": f.string(from: end)
+        ]
+        let txt = try await LynkClient.gricCall(method: "POST", base: GRIC_HF, path: "/ms-vehicle-trail/api/v1.0/journalLog/trip/listForPage", query: "", body: LynkClient.jsonString(body))
+        let j = LynkClient.json(txt)
+        let code = LynkClient.str(j, "code")
+        if !(code.isEmpty || code == "0" || code == "success") {
+            throw LynkError.message(LynkClient.msgOf(txt, j))
+        }
+        return parseTrips(j)
+    }
+
+    static func fetchTrackPoints(trip: TripItem) async throws -> [TripPoint] {
+        guard trip.tripId > 0 && trip.startTimeMs > 0 && trip.endTimeMs > 0 else { return [] }
+        let vin = Store.vin.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? Store.vin
+        let q = "endTime=\(Int64(trip.endTimeMs))&startTime=\(Int64(trip.startTimeMs))&tripId=\(trip.tripId)&vin=\(vin)"
+        let txt = try await LynkClient.gricCall(method: "GET", base: GRIC_HF, path: "/ms-vehicle-trail/api/v1.0/journalLog/trackpoint/list", query: q, body: nil)
+        let j = LynkClient.json(txt)
+        let arr = j["data"] as? [[String: Any]] ?? []
+        var out: [TripPoint] = []
+        for p in arr {
+            guard let lat0 = dbl(p["latitude"]), let lng0 = dbl(p["longitude"]) else { continue }
+            guard let c = normCoord(lat0, lng0) else { continue }
+            out.append(TripPoint(lat: c.0, lng: c.1, timeMs: dbl(p["systemTime"]) ?? 0, speed: dbl(p["speed"]) ?? 0))
+        }
+        return out
+    }
+
+    static func reverseGeocode(lat: Double, lng: Double) async -> String {
+        let key = String(format: "%.4f,%.4f", lat, lng)
+        if let cached = await TripGeoCache.shared.get(key) { return cached }
+        let urlStr = String(format: "https://restapi.amap.com/v3/geocode/regeo?key=%@&location=%.6f,%.6f&coordsys=gps&output=json&extensions=base", AMAP_KEY, lng, lat)
+        guard let url = URL(string: urlStr) else { return "" }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 6
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (obj["status"] as? String) == "1",
+              let rg = obj["regeocode"] as? [String: Any],
+              let addr = rg["formatted_address"] as? String, !addr.isEmpty else { return "" }
+        await TripGeoCache.shared.set(key, addr)
+        return addr
+    }
+}
+
+actor TripGeoCache {
+    static let shared = TripGeoCache()
+    private var map: [String: String] = [:]
+    private let defaultsKey = "amap_geo_cache_ios"
+    init() {
+        if let d = UserDefaults.standard.dictionary(forKey: "amap_geo_cache_ios") as? [String: String] { map = d }
+    }
+    func get(_ k: String) -> String? { map[k] }
+    func set(_ k: String, _ v: String) {
+        map[k] = v
+        if map.count > 300 { map.removeAll() }
+        UserDefaults.standard.set(map, forKey: defaultsKey)
+    }
+}
+
+// MARK: - Store
+
+@MainActor
+final class TripStore: ObservableObject {
+    static let shared = TripStore()
+    @Published var items: [TripItem] = []
+    @Published var loading: Bool = false
+    @Published var loaded: Bool = false
+    @Published var error: String? = nil
+    private var geocoding = false
+
+    func reload(force: Bool = false) async {
+        if loading { return }
+        if Store.gricToken.isEmpty { return }
+        if loaded && !force && !items.isEmpty { return }
+        loading = true
+        error = nil
+        do {
+            let list = try await TripService.fetchTrips()
+            items = list
+            loaded = true
+            loading = false
+            Task { await geocodeEnds() }
+        } catch {
+            self.error = error.localizedDescription
+            loading = false
+        }
+    }
+
+    func geocodeEnds() async {
+        if geocoding { return }
+        geocoding = true
+        defer { geocoding = false }
+        let ids = items.prefix(8).map { $0.id }
+        for id in ids {
+            guard let idx = items.firstIndex(where: { $0.id == id }) else { continue }
+            var t = items[idx]
+            if t.startAddress.isEmpty, let lat = t.startLat, let lng = t.startLng {
+                let addr = await TripService.reverseGeocode(lat: lat, lng: lng)
+                if !addr.isEmpty, let i = items.firstIndex(where: { $0.id == id }) { items[i].startAddress = addr }
+            }
+            if t.endAddress.isEmpty, let lat = t.endLat, let lng = t.endLng {
+                let addr = await TripService.reverseGeocode(lat: lat, lng: lng)
+                if !addr.isEmpty, let i = items.firstIndex(where: { $0.id == id }) { items[i].endAddress = addr }
+            }
+            t = items[idx]
+        }
+    }
+
+    func loadRoute(_ id: Int64) async {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        if items[idx].routeLoading { return }
+        items[idx].routeLoading = true
+        items[idx].routeError = nil
+        let item = items[idx]
+        var pts: [TripPoint] = []
+        var err: String? = nil
+        do {
+            pts = try await TripService.fetchTrackPoints(trip: item)
+        } catch {
+            err = error.localizedDescription
+        }
+        let use = pts.count >= 2 ? pts : item.points
+        let first = use.first, last = use.last
+        var sa = item.startAddress
+        var ea = item.endAddress
+        if sa.isEmpty, let f = first { sa = await TripService.reverseGeocode(lat: f.lat, lng: f.lng) }
+        if ea.isEmpty, let l = last { ea = await TripService.reverseGeocode(lat: l.lat, lng: l.lng) }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        var updated = items[i]
+        updated.points = use
+        updated.startLat = first?.lat ?? updated.startLat
+        updated.startLng = first?.lng ?? updated.startLng
+        updated.endLat = last?.lat ?? updated.endLat
+        updated.endLng = last?.lng ?? updated.endLng
+        updated.startAddress = sa
+        updated.endAddress = ea
+        updated.routeLoaded = true
+        updated.routeLoading = false
+        updated.routeError = pts.count >= 2 ? nil : (err ?? "未获取到完整轨迹点，显示起终点连线")
+        items[i] = updated
+    }
+}
+
+// MARK: - Map math
+
+enum TripMapCalc {
+    struct Viewport {
+        let centerLat: Double
+        let centerLng: Double
+        let zoom: Int
+    }
+    static let width: Double = 750
+    static let height: Double = 440
+
+    static func wgs84ToGcj02(_ lat: Double, _ lng: Double) -> (Double, Double) {
+        if lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271 { return (lat, lng) }
+        let a = 6378245.0, ee = 0.00669342162296594323
+        func tLat(_ x: Double, _ y: Double) -> Double {
+            var ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * sqrt(abs(x))
+            ret += (20.0 * sin(6.0 * x * .pi) + 20.0 * sin(2.0 * x * .pi)) * 2.0 / 3.0
+            ret += (20.0 * sin(y * .pi) + 40.0 * sin(y / 3.0 * .pi)) * 2.0 / 3.0
+            ret += (160.0 * sin(y / 12.0 * .pi) + 320.0 * sin(y * .pi / 30.0)) * 2.0 / 3.0
+            return ret
+        }
+        func tLng(_ x: Double, _ y: Double) -> Double {
+            var ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * sqrt(abs(x))
+            ret += (20.0 * sin(6.0 * x * .pi) + 20.0 * sin(2.0 * x * .pi)) * 2.0 / 3.0
+            ret += (20.0 * sin(x * .pi) + 40.0 * sin(x / 3.0 * .pi)) * 2.0 / 3.0
+            ret += (150.0 * sin(x / 12.0 * .pi) + 300.0 * sin(x / 30.0 * .pi)) * 2.0 / 3.0
+            return ret
+        }
+        var dLat = tLat(lng - 105.0, lat - 35.0)
+        var dLng = tLng(lng - 105.0, lat - 35.0)
+        let radLat = lat / 180.0 * .pi
+        var magic = sin(radLat)
+        magic = 1 - ee * magic * magic
+        let sqrtMagic = sqrt(magic)
+        dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * .pi)
+        dLng = (dLng * 180.0) / (a / sqrtMagic * cos(radLat) * .pi)
+        return (lat + dLat, lng + dLng)
+    }
+    static func mercX(_ lng: Double) -> Double { (lng + 180.0) / 360.0 }
+    static func mercY(_ lat: Double) -> Double {
+        let s = sin(min(max(lat, -85), 85) * .pi / 180.0)
+        return 0.5 - log((1 + s) / (1 - s)) / (4 * .pi)
+    }
+    static func viewport(points: [TripPoint]) -> Viewport? {
+        if points.isEmpty { return nil }
+        let gcj = points.map { wgs84ToGcj02($0.lat, $0.lng) }
+        let minLat = gcj.map { $0.0 }.min() ?? 0, maxLat = gcj.map { $0.0 }.max() ?? 0
+        let minLng = gcj.map { $0.1 }.min() ?? 0, maxLng = gcj.map { $0.1 }.max() ?? 0
+        let cx = (minLng + maxLng) / 2, cy = (minLat + maxLat) / 2
+        let x1 = mercX(minLng), x2 = mercX(maxLng), y1 = mercY(maxLat), y2 = mercY(minLat)
+        var zoom = 15
+        for z in stride(from: 16, through: 3, by: -1) {
+            let world = 256.0 * pow(2.0, Double(z))
+            let w = abs(x2 - x1) * world / width
+            let h = abs(y2 - y1) * world / height
+            if max(w, h) <= 0.72 { zoom = z; break }
+        }
+        return Viewport(centerLat: cy, centerLng: cx, zoom: zoom)
+    }
+    static func staticMapURL(vp: Viewport) -> URL? {
+        let loc = String(format: "%.6f,%.6f", vp.centerLng, vp.centerLat)
+        let s = "https://restapi.amap.com/v3/staticmap?key=\(TripService.AMAP_KEY)&location=\(loc)&zoom=\(vp.zoom)&size=750*440&scale=2"
+        return URL(string: s)
+    }
+    static func projectFraction(_ lat: Double, _ lng: Double, _ vp: Viewport) -> CGPoint {
+        let g = wgs84ToGcj02(lat, lng)
+        let world = 256.0 * pow(2.0, Double(vp.zoom))
+        let xf = 0.5 + (mercX(g.1) - mercX(vp.centerLng)) * world / width
+        let yf = 0.5 + (mercY(g.0) - mercY(vp.centerLat)) * world / height
+        return CGPoint(x: xf, y: yf)
+    }
+}
+
+final class TripImageCache {
+    static let shared = TripImageCache()
+    private let cache = NSCache<NSString, UIImage>()
+    private var tasks: [String: Task<UIImage?, Never>] = [:]
+    private let lock = NSLock()
+    func cached(_ k: String) -> UIImage? { cache.object(forKey: k as NSString) }
+    func load(_ urlString: String) async -> UIImage? {
+        if let img = cached(urlString) { return img }
+        lock.lock()
+        if let t = tasks[urlString] { lock.unlock(); return await t.value }
+        let task = Task<UIImage?, Never> { [weak self] in
+            guard let url = URL(string: urlString) else { return nil }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 12
+            guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
+            let img = UIImage(data: data)
+            if let img = img { self?.cache.setObject(img, forKey: urlString as NSString) }
+            return img
+        }
+        tasks[urlString] = task
+        lock.unlock()
+        let img = await task.value
+        lock.lock(); tasks.removeValue(forKey: urlString); lock.unlock()
+        return img
+    }
+}
+
+// MARK: - Map views
+
+struct TripMapCanvas: View {
+    let trip: TripItem
+    let image: UIImage?
+    let vp: TripMapCalc.Viewport?
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                if let img = image {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                }
+                Canvas { ctx, size in
+                    if image == nil {
+                        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0xEAF2F8)))
+                        for i in 1...5 {
+                            let x = size.width * CGFloat(i) / 6
+                            var p = Path()
+                            p.move(to: CGPoint(x: x, y: 0))
+                            p.addLine(to: CGPoint(x: x + size.width * 0.12, y: size.height))
+                            ctx.stroke(p, with: .color(Color(hex: 0xD7E5F0)), lineWidth: 2)
+                        }
+                    }
+                    guard let vp = vp, trip.points.count >= 2 else { return }
+                    let pts = trip.points.map { p in
+                        let f = TripMapCalc.projectFraction(p.lat, p.lng, vp)
+                        return CGPoint(x: f.x * size.width, y: f.y * size.height)
+                    }
+                    var path = Path()
+                    path.move(to: pts[0])
+                    for p in pts.dropFirst() { path.addLine(to: p) }
+                    ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path, with: .color(Color(hex: 0x0A70B0)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    if let s = pts.first {
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 10, y: s.y - 10, width: 20, height: 20)), with: .color(.white))
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 7.5, y: s.y - 7.5, width: 15, height: 15)), with: .color(Color(hex: 0x00805A)))
+                        ctx.draw(Text("起").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: s)
+                    }
+                    if let e = pts.last {
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 10, y: e.y - 10, width: 20, height: 20)), with: .color(.white))
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 7.5, y: e.y - 7.5, width: 15, height: 15)), with: .color(Color(hex: 0xA55F00)))
+                        ctx.draw(Text("终").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: e)
+                    }
+                }
+                if trip.points.count < 2 {
+                    Text("该行程暂无轨迹点").font(.system(size: 12)).foregroundColor(AppColor.sub)
+                }
+                if trip.routeLoading {
+                    HStack(spacing: 6) {
+                        ProgressView().scaleEffect(0.7)
+                        Text("正在获取轨迹…").font(.system(size: 11)).foregroundColor(AppColor.text2)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Color.white.opacity(0.9)).clipShape(Capsule())
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+}
+
+struct ZoomableTripMap: View {
+    let trip: TripItem
+    let image: UIImage?
+    let vp: TripMapCalc.Viewport?
+    var allowFullscreen: Bool = true
+    var onFullscreen: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
+    @State private var scale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var lastScale: CGFloat = 1
+    @State private var lastOffset: CGSize = .zero
+
+    private func clampOffset(_ o: CGSize, size: CGSize, s: CGFloat) -> CGSize {
+        let mx = max(0, (s - 1) * size.width / 2)
+        let my = max(0, (s - 1) * size.height / 2)
+        return CGSize(width: min(mx, max(-mx, o.width)), height: min(my, max(-my, o.height)))
+    }
+    private func zoom(_ delta: CGFloat, size: CGSize) {
+        let next = min(6, max(1, scale + delta))
+        scale = next
+        if next <= 1.001 {
+            offset = .zero; lastOffset = .zero
+        } else {
+            offset = clampOffset(offset, size: size, s: next)
+            lastOffset = offset
+        }
+        lastScale = next
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                TripMapCanvas(trip: trip, image: image, vp: vp)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { v in
+                                scale = min(6, max(1, lastScale * v))
+                                offset = clampOffset(offset, size: geo.size, s: scale)
+                            }
+                            .onEnded { _ in
+                                lastScale = scale
+                                offset = clampOffset(offset, size: geo.size, s: scale)
+                                lastOffset = offset
+                            }
+                            .simultaneously(with:
+                                DragGesture()
+                                    .onChanged { v in
+                                        let o = CGSize(width: lastOffset.width + v.translation.width, height: lastOffset.height + v.translation.height)
+                                        offset = clampOffset(o, size: geo.size, s: scale)
+                                    }
+                                    .onEnded { _ in lastOffset = offset }
+                            )
+                    )
+                VStack {
+                    HStack(spacing: 6) {
+                        Spacer()
+                        mapChip("－") { zoom(-0.5, size: geo.size) }
+                        mapChip("＋") { zoom(0.5, size: geo.size) }
+                        if allowFullscreen, let onFs = onFullscreen { mapChip("全屏") { onFs() } }
+                        if let onClose = onClose { mapChip("关闭") { onClose() } }
+                    }
+                    .padding(8)
+                    Spacer()
+                    HStack {
+                        Text(scale > 1.01 ? String(format: "%.1f× · 拖动查看", scale) : "双指/按钮放大 · 拖动查看")
+                            .font(.system(size: 9)).foregroundColor(AppColor.text2)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(Color.white.opacity(0.7)).clipShape(RoundedRectangle(cornerRadius: 5))
+                        Spacer()
+                        Text("高德地图").font(.system(size: 8)).foregroundColor(Color(hex: 0x40566A).opacity(0.7))
+                    }
+                    .padding(6)
+                }
+            }
+        }
+    }
+
+    private func mapChip(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.text2)
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(Color.white.opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+struct TripMapView: View {
+    let trip: TripItem
+    @State private var image: UIImage?
+    @State private var vp: TripMapCalc.Viewport?
+    @State private var showFull = false
+    private var taskKey: String { "\(trip.id)-\(trip.points.count)-\(trip.routeLoaded)" }
+
+    var body: some View {
+        ZStack {
+            ZoomableTripMap(trip: trip, image: image, vp: vp, allowFullscreen: true, onFullscreen: { showFull = true })
+        }
+        .aspectRatio(750.0 / 440.0, contentMode: .fit)
+        .background(Color(hex: 0xEAF2F8))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .task(id: taskKey) {
+            let v = TripMapCalc.viewport(points: trip.points)
+            vp = v
+            if let v = v, let url = TripMapCalc.staticMapURL(vp: v) {
+                image = await TripImageCache.shared.load(url.absoluteString)
+            }
+        }
+        .fullScreenCover(isPresented: $showFull) {
+            ZStack {
+                Color(hex: 0x0B1620).ignoresSafeArea()
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("行程轨迹 · \(trip.title)").font(.system(size: 15, weight: .heavy)).foregroundColor(.white)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14).padding(.top, 8)
+                    ZoomableTripMap(trip: trip, image: image, vp: vp, allowFullscreen: false, onClose: { showFull = false })
+                        .aspectRatio(750.0 / 440.0, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.horizontal, 10)
+                    Spacer()
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Trip list / detail UI
+
+struct TripRowView: View {
+    let item: TripItem
+    var showDivider: Bool = true
+    var onTap: (() -> Void)? = nil
+    var body: some View {
+        VStack(spacing: 0) {
+            Button(action: { onTap?() }) {
+                HStack(alignment: .center, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.system(size: 12, weight: .heavy)).foregroundColor(AppColor.ink)
+                        if !item.startAddress.isEmpty || !item.endAddress.isEmpty {
+                            Text("\(item.startAddress.isEmpty ? "起点" : item.startAddress) → \(item.endAddress.isEmpty ? "终点" : item.endAddress)")
+                                .font(.system(size: 10, weight: .semibold)).foregroundColor(AppColor.text2)
+                                .lineLimit(2).multilineTextAlignment(.leading)
+                        } else if let sl = item.startLat, let el = item.endLat {
+                            Text(String(format: "起点 %.3f,%.3f → 终点 %.3f,%.3f", sl, item.startLng ?? 0, el, item.endLng ?? 0))
+                                .font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                        }
+                        Text(item.subtitle).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                    }
+                    Spacer(minLength: 4)
+                    if !item.meta.isEmpty {
+                        Text(item.meta).font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.text2)
+                            .padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .lineLimit(1)
+                    }
+                    if onTap != nil {
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.sub)
+                    }
+                }
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(onTap == nil)
+            if showDivider { Divider().padding(.vertical, 0) }
+        }
+    }
+}
+
+struct TripsPreviewCard: View {
+    @ObservedObject var store: TripStore
+    var loggedIn: Bool
+    var onOpenAll: () -> Void
+    var onOpenTrip: (Int64) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(title: "行程记录")
+            AppCard(padding: 14, radius: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 9) {
+                        IconTile(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: AppColor.blue, bg: AppColor.blueBg, size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("最近行程").font(.system(size: 13, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text(loggedIn ? (store.items.isEmpty ? "领克云端行程记录" : "领克云端行程 · 已读取 \(store.items.count) 条 · 点击看轨迹地图") : "登录后同步你的领克行程")
+                                .font(.system(size: 10)).foregroundColor(AppColor.sub)
+                        }
+                        Spacer()
+                        SoftButton(title: store.loading ? "读取中…" : "刷新", action: { Task { await store.reload(force: true) } }, bg: AppColor.bg, fg: AppColor.text2, height: 30, disabled: store.loading || !loggedIn)
+                            .frame(width: 64)
+                    }
+                    Divider()
+                    if !loggedIn {
+                        Text("登录后查看每次行程的里程、时长、均速、油耗与起终点轨迹地图").font(.system(size: 11)).foregroundColor(AppColor.sub).padding(.vertical, 6)
+                    } else if store.loading && store.items.isEmpty {
+                        HStack(spacing: 7) { ProgressView().scaleEffect(0.7); Text("正在读取行程记录…").font(.system(size: 11)).foregroundColor(AppColor.sub) }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                    } else if let err = store.error, store.items.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(err).font(.system(size: 11)).foregroundColor(AppColor.orange)
+                            SoftButton(title: "重试", action: { Task { await store.reload(force: true) } }, height: 32).frame(width: 80)
+                        }
+                    } else if store.items.isEmpty {
+                        Text("暂无行程记录").font(.system(size: 11)).foregroundColor(AppColor.sub).padding(.vertical, 6)
+                    } else {
+                        let shown = Array(store.items.prefix(3))
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { idx, item in
+                            TripRowView(item: item, showDivider: idx < shown.count - 1, onTap: { onOpenTrip(item.id) })
+                        }
+                        if store.items.count > shown.count {
+                            SoftButton(title: "查看全部 \(store.items.count) 条行程", action: onOpenAll, height: 36)
+                                .padding(.top, 2)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .task(id: loggedIn) {
+            if loggedIn { await store.reload() }
+        }
+    }
+}
+
+struct TripDetailView: View {
+    let tripId: Int64
+    var onBack: (() -> Void)? = nil
+    @ObservedObject var store: TripStore
+
+    var body: some View {
+        ScrollView {
+            if let trip = store.items.first(where: { $0.id == tripId }) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        if let onBack = onBack {
+                            SoftButton(title: "返回", action: onBack, bg: AppColor.bg, fg: AppColor.text2, height: 34).frame(width: 64)
+                        }
+                        Text("行程轨迹").font(.system(size: 19, weight: .heavy)).foregroundColor(AppColor.ink)
+                        Spacer()
+                        IconTile(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill", tint: AppColor.blue, bg: AppColor.blueBg, size: 34)
+                    }
+                    Text(trip.title).font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Text(trip.subtitle).font(.system(size: 11)).foregroundColor(AppColor.sub)
+                    TripMapView(trip: trip)
+                    if let err = trip.routeError, !err.isEmpty {
+                        Text(err).font(.system(size: 10.5)).foregroundColor(AppColor.orange)
+                    }
+                    AppCard(padding: 12, radius: 16) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("起").font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+                                    .frame(width: 22, height: 22).background(AppColor.green).clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("出发地").font(.system(size: 9.5)).foregroundColor(AppColor.sub)
+                                    Text(trip.startAddress.isEmpty ? (trip.startLat.map { String(format: "%.6f, %.6f", $0, trip.startLng ?? 0) } ?? "地址解析中…") : trip.startAddress)
+                                        .font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.ink)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("终").font(.system(size: 10, weight: .heavy)).foregroundColor(.white)
+                                    .frame(width: 22, height: 22).background(AppColor.orange).clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("目的地").font(.system(size: 9.5)).foregroundColor(AppColor.sub)
+                                    Text(trip.endAddress.isEmpty ? (trip.endLat.map { String(format: "%.6f, %.6f", $0, trip.endLng ?? 0) } ?? "地址解析中…") : trip.endAddress)
+                                        .font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.ink)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    AppCard(padding: 11, radius: 16) {
+                        HStack(spacing: 0) {
+                            tripStat("里程", trip.distanceKm > 0 ? (trip.distanceKm == trip.distanceKm.rounded() ? String(format: "%.0f km", trip.distanceKm) : String(format: "%.1f km", trip.distanceKm)) : "—")
+                            tripStat("时长", trip.durationMin <= 0 ? "—" : (trip.durationMin >= 60 ? "\(trip.durationMin / 60)小时\(trip.durationMin % 60)分" : "\(trip.durationMin) 分钟"))
+                            tripStat("平均速度", trip.avgSpeed.map { "\(Int($0.rounded())) km/h" } ?? "—")
+                            tripStat("油耗", trip.fuelL.map { String(format: "%.1f L", $0) } ?? "—")
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        SoftButton(title: "关闭", action: { onBack?() }, bg: AppColor.bg, fg: AppColor.text2, height: 46)
+                            .opacity(onBack == nil ? 0.35 : 1)
+                            .disabled(onBack == nil)
+                        PrimaryButton(title: trip.routeLoading ? "获取中…" : "重新获取轨迹", action: { Task { await store.loadRoute(trip.id) } }, disabled: trip.routeLoading)
+                    }
+                }
+                .padding(16)
+            } else {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("行程不存在或已刷新").font(.system(size: 12)).foregroundColor(AppColor.sub)
+                    if let onBack = onBack { SoftButton(title: "返回", action: onBack, height: 40).frame(width: 100) }
+                }.padding(30)
+            }
+        }
+        .background(AppColor.bg.ignoresSafeArea())
+        .task(id: tripId) { await store.loadRoute(tripId) }
+    }
+
+    private func tripStat(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(size: 13, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.system(size: 9.5)).foregroundColor(AppColor.sub)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct TripsSheet: View {
+    @ObservedObject var store: TripStore
+    @State private var selectedId: Int64? = nil
+    var body: some View {
+        ZStack {
+            AppColor.bg.ignoresSafeArea()
+            if let id = selectedId {
+                TripDetailView(tripId: id, onBack: { selectedId = nil }, store: store)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("行程记录").font(.system(size: 19, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Spacer()
+                            if !store.items.isEmpty { PillText(text: "\(store.items.count) 条", color: AppColor.brand, bg: AppColor.brandSoft) }
+                            Button("关闭") { dismissSheet() }.font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
+                        }
+                        Text("数据来自领克官方云端行程接口，点击任意行程查看起终点地址与轨迹地图").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                        AppCard(padding: 4, radius: 16) {
+                            VStack(spacing: 0) {
+                                if store.loading && store.items.isEmpty {
+                                    HStack(spacing: 7) { ProgressView().scaleEffect(0.7); Text("正在读取行程记录…").font(.system(size: 12)).foregroundColor(AppColor.sub) }.padding(14)
+                                } else if let err = store.error, store.items.isEmpty {
+                                    Text(err).font(.system(size: 12)).foregroundColor(AppColor.orange).padding(14)
+                                } else if store.items.isEmpty {
+                                    Text("暂无行程记录").font(.system(size: 12)).foregroundColor(AppColor.sub).padding(14)
+                                } else {
+                                    ForEach(Array(store.items.enumerated()), id: \.element.id) { idx, item in
+                                        VStack(spacing: 0) {
+                                            TripRowView(item: item, showDivider: false, onTap: { selectedId = item.id })
+                                                .padding(.horizontal, 10)
+                                            if idx < store.items.count - 1 { Divider().padding(.horizontal, 10) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            SoftButton(title: "关闭", action: { dismissSheet() }, bg: AppColor.bg, fg: AppColor.text2, height: 46)
+                            PrimaryButton(title: store.loading ? "刷新中…" : "刷新", action: { Task { await store.reload(force: true) } }, disabled: store.loading)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+        }
+    }
+    @Environment(\.dismiss) private var dismiss
+    private func dismissSheet() { dismiss() }
+}

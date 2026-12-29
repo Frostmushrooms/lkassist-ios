@@ -5,6 +5,8 @@ struct VehicleView: View {
     @EnvironmentObject var model: AppModel
     @State private var pendingConfirm: CommandAction?
     @State private var showVin = false
+    @State private var showAllTrips = false
+    @State private var selectedTripId: Int64? = nil
 
     var body: some View {
         ScrollView {
@@ -18,6 +20,9 @@ struct VehicleView: View {
                 }
                 vehicleCard
                 statsGrid
+                TripsPreviewCard(store: TripStore.shared, loggedIn: model.loggedIn,
+                                 onOpenAll: { showAllTrips = true },
+                                 onOpenTrip: { selectedTripId = $0 })
                 FuelLogPreviewCard(onOpen: { start in model.openFuelLog(startForm: start) })
                 locationCard
                 Spacer().frame(height: 16)
@@ -40,6 +45,17 @@ struct VehicleView: View {
         }
         .sheet(isPresented: $showVin) {
             VinDetailSheet(vin: model.vehicle.vin)
+        }
+        .sheet(isPresented: $showAllTrips) {
+            TripsSheet(store: TripStore.shared)
+        }
+        .sheet(isPresented: Binding(get: { selectedTripId != nil }, set: { if !$0 { selectedTripId = nil } })) {
+            ZStack {
+                AppColor.bg.ignoresSafeArea()
+                if let id = selectedTripId {
+                    TripDetailView(tripId: id, onBack: { selectedTripId = nil }, store: TripStore.shared)
+                }
+            }
         }
         .onAppear { consumeWidgetAction() }
         .onChange(of: model.pendingWidgetAction) { _ in consumeWidgetAction() }
@@ -129,7 +145,8 @@ struct VehicleView: View {
                             .font(.system(size: 25, weight: .heavy))
                             .foregroundColor(model.vehicle.locked == false ? AppColor.orange : AppColor.ink)
                         if model.vehicle.locked == true {
-                            Text("· 停放中").font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.sub)
+                            Text(model.extras.parkDuration.map { "· 停放中 · 停车 \($0)" } ?? "· 停放中")
+                                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.sub).lineLimit(1)
                         }
                     }
                 }
@@ -204,36 +221,72 @@ struct VehicleView: View {
         else { Task { await model.runControl(action) } }
     }
 
+    private func tankCapacity(_ model: String) -> Double {
+        let m = model.lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
+        if m.isEmpty { return 0 }
+        let phev = m.contains("phev") || m.contains("emp") || m.contains("插电") || m.contains("混动") || m.contains("新能源")
+        if m.contains("900") { return 70 }
+        if m.contains("09") { return phev ? 65 : 71 }
+        if m.contains("08") { return 70 }
+        if m.contains("07") { return 60 }
+        if m.contains("06") { return m.contains("emp") ? 51 : (phev ? 40 : 51) }
+        if m.contains("05") { return phev ? 40 : 54 }
+        if m.contains("03") { return phev ? 35 : 50 }
+        if m.contains("02") { return phev ? 35 : 50 }
+        if m.contains("01") { return phev ? 40 : 54 }
+        if m.contains("10") { return 60 }
+        if m.contains("20") || m.contains("z20") { return 0 }
+        return 0
+    }
+
     private var statsGrid: some View {
         let e = model.extras
         let v = model.vehicle
         let fuelValue = v.fuelText.isEmpty ? (v.fuel >= 0 ? "\(v.fuel) L" : "—") : "\(v.fuelText) L"
-        let pct: Double = Double(e.fuelPct?.replacingOccurrences(of: "%", with: "") ?? "") ?? 0
-        let gaugeColor = fuelGaugeColor(pct > 0 ? pct : nil)
-        let gaugeBg = pct > 50 ? AppColor.greenBg : (pct >= 20 ? AppColor.orangeBg : (pct > 0 ? AppColor.redBg : AppColor.blueBg))
-        let rangePct = v.rangeKm >= 0 ? min(100, Double(v.rangeKm) / 600.0 * 100) : nil
+        let tank = e.fuelTankCapacity ?? tankCapacity(v.model)
+        let liters = Double(v.fuelText.isEmpty ? "\(v.fuel)" : v.fuelText) ?? (v.fuel >= 0 ? Double(v.fuel) : nil)
+        let pctFromApi = Double(e.fuelPct?.replacingOccurrences(of: "%", with: "") ?? "")
+        let estimatedPct: Double? = (pctFromApi == nil && liters != nil && tank > 0) ? min(100, max(0, (liters! / tank) * 100)) : nil
+        let pct: Double? = pctFromApi ?? estimatedPct
+        let gaugeColor = fuelGaugeColor(pct)
+        let fuelSub: String = {
+            if let p = pct {
+                if estimatedPct != nil { return "约 \(Int(p.rounded()))% 剩余 · \(Int(tank.rounded())) L 油箱" }
+                return "约 \(Int(p.rounded()))% 剩余"
+            }
+            return model.loggedIn ? "云端油量" : "示例油量"
+        }()
+        let rangePct: Double? = v.rangeKm >= 0 ? min(100, Double(v.rangeKm) / 600.0 * 100) : nil
         let rangeColor = fuelGaugeColor(rangePct)
-        let rangeBg = (rangePct ?? 0) > 50 ? AppColor.greenBg : ((rangePct ?? 0) >= 20 ? AppColor.orangeBg : ((rangePct ?? 0) > 0 ? AppColor.redBg : AppColor.blueBg))
+        let serviceKm = e.serviceKm
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
-            statCard("fuelpump.fill", gaugeColor, gaugeBg, "油量", fuelValue, pct > 0 ? "约 \(Int(pct))% 剩余" : "云端油量")
-            statCard("road.lanes", rangeColor, rangeBg, "续航", v.rangeKm >= 0 ? "\(v.rangeKm) km" : "—", "预计可用里程")
-            statCard("gauge", e.tyre == "正常" ? AppColor.greenInk : AppColor.orange, e.tyre == "正常" ? AppColor.greenBg : AppColor.orangeBg, "胎压", e.tyre ?? "—", e.tyreTemp.map { "胎温 \($0)" } ?? "胎温暂无")
-            statCard("speedometer", AppColor.brand, AppColor.brandSoft, "总里程", v.mileage >= 0 ? "\(v.mileage) km" : "—", e.serviceKm.map { "距保养 \($0) km" } ?? (e.maintenance ?? "保养暂无数据"))
+            ringStatCard("fuelpump.fill", gaugeColor, "油量", fuelValue, fuelSub, (pct ?? 0) / 100, pct != nil ? "\(Int(pct!.rounded()))%" : "—")
+            ringStatCard("road.lanes", rangeColor, "续航", v.rangeKm >= 0 ? "\(v.rangeKm) km" : "—", "预计可用里程", (rangePct ?? 0) / 100, v.rangeKm >= 0 ? "\(v.rangeKm)" : "—")
+            ringStatCard("gauge", e.tyre == "正常" ? AppColor.greenInk : AppColor.orange, "胎压", e.tyre ?? "—", e.tyreTemp.map { "胎温 \($0)" } ?? "胎温暂无", e.tyre == "正常" ? 1 : (e.tyre != nil ? 0.45 : 0), e.tyre == "正常" ? "✓" : (e.tyre != nil ? "!" : "—"))
+            ringStatCard("speedometer", AppColor.brand, "总里程", v.mileage >= 0 ? "\(v.mileage) km" : "—", e.serviceKm.map { "距保养 \($0) km" } ?? (e.maintenance ?? "保养暂无数据"), serviceKm.flatMap { Double($0) }.map { min(1, max(0.05, $0 / 10000.0)) } ?? 0, serviceKm.flatMap { Double($0) }.map { "\(Int(min(100, max(0, $0 / 10000.0 * 100))))%" } ?? "—")
         }
         .padding(.horizontal, 16).padding(.top, 10)
     }
 
-    private func statCard(_ icon: String, _ tint: Color, _ bg: Color, _ title: String, _ value: String, _ sub: String) -> some View {
-        AppCard(padding: 12, radius: 18) {
+    private func ringStatCard(_ systemName: String, _ tint: Color, _ title: String, _ value: String, _ sub: String, _ progress: Double, _ ringText: String) -> some View {
+        AppCard(padding: 11, radius: 18) {
             HStack(spacing: 9) {
-                IconTile(systemName: icon, tint: tint, bg: bg, size: 34)
+                ZStack {
+                    Circle().stroke(AppColor.track, lineWidth: 5).frame(width: 42, height: 42)
+                    Circle().trim(from: 0, to: CGFloat(min(1, max(0, progress))))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .frame(width: 42, height: 42)
+                        .rotationEffect(.degrees(-90))
+                    Text(ringText).font(.system(size: ringText.count > 4 ? 9 : 11, weight: .heavy)).foregroundColor(tint).lineLimit(1).minimumScaleFactor(0.7)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                    Text(value).font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(sub).font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                    Text(value).font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(sub).font(.system(size: 9)).foregroundColor(AppColor.sub).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

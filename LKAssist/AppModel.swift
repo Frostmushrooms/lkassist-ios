@@ -87,7 +87,7 @@ final class AppModel: ObservableObject {
                 "tyreTempWarningDriver": "0", "tyreTempWarningPassenger": "0", "tyreTempWarningDriverRear": "0", "tyreTempWarningPassengerRear": "0",
                 "engineOilLevelStatus": "normal", "brakeFluidLevelStatus": "normal", "engineCoolantLevelStatus": "normal", "engineOilPressureWarning": "0"
             ],
-            "runningStatus": ["fuelLevel": "32.5", "engineCoolantTemperature": "87", "aveFuelConsumption": "8.6", "avgSpeed": "28", "tripMeter1": "128.4", "tripMeter2": "326.8"],
+            "runningStatus": ["fuelLevel": "32.5", "engineCoolantTemperature": "87", "aveFuelConsumption": "8.6", "avgSpeed": "28", "tripMeter1": "1284", "tripMeter2": "3268"],
             "climateStatus": ["preClimateActive": "false", "winPosDriver": "0", "winPosPassenger": "0", "winPosDriverRear": "0", "winPosPassengerRear": "0", "sunroofOpenStatus": "1", "interiorTemp": "22", "exteriorTemp": "18"],
             "drivingSafetyStatus": ["trunkOpenStatus": "0", "doorOpenStatusDriver": "0", "doorOpenStatusPassenger": "0", "doorOpenStatusDriverRear": "0", "doorOpenStatusPassengerRear": "0", "engineHoodOpenStatus": "0"],
             "basic": ["position": ["latitude": 31325800, "longitude": 120721400, "posCanBeTrusted": true, "address": "苏州市工业园区 · 星湖街 328 号"], "distanceToEmpty": "420", "speed": "0", "parkTime": now - 5 * 3600 * 1000],
@@ -100,7 +100,7 @@ final class AppModel: ObservableObject {
 
     func loadVehicleFromStore() {
         var v = VehicleInfo()
-        v.model = Store.model
+        v.model = Store.model.replacingOccurrences(of: "领克 领克", with: "领克").replacingOccurrences(of: "领克领克", with: "领克")
         v.plate = Store.plate
         v.vin = Store.vin
         v.mileage = Store.mileage
@@ -322,7 +322,7 @@ final class AppModel: ObservableObject {
             if loud { toast("已同步车辆状态") }
             await loadUserInfo()
             await loadSignInfo(silent: !loud)
-            if loud { await maybeAutoSign() }
+            await maybeAutoSign()
         } catch {
             syncError = error.localizedDescription
             if loud { toast(error.localizedDescription, error: true) }
@@ -378,6 +378,8 @@ final class AppModel: ObservableObject {
         lastControlTitle = action.title
         if res.ok {
             lastControlResult = res.msg
+            if action == .lock { Store.lockState = "locked"; loadVehicleFromStore() }
+            else if action == .unlock { Store.lockState = "unlocked"; loadVehicleFromStore() }
             toast("\(action.title)指令已发送，等待车辆执行")
             if !res.sessionId.isEmpty {
                 Task { [weak self] in

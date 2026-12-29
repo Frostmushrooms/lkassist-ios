@@ -17,9 +17,9 @@ struct VehicleInfo {
     var photoUrl: String = ""
 
     var locked: Bool? {
-        let s = lockRaw.lowercased()
-        if s == "locked" || s == "1" || s == "true" { return true }
-        if s == "unlocked" || s == "0" || s == "false" { return false }
+        let s = lockRaw.lowercased().trimmingCharacters(in: .whitespaces)
+        if s == "locked" || s == "1" || s == "true" || s == "lock" || s == "已锁车" || s == "已锁" || s == "锁车" || s == "已锁定" { return true }
+        if s == "unlocked" || s == "0" || s == "false" || s == "unlock" || s == "未锁车" || s == "未锁" || s == "已解锁" || s == "解锁" { return false }
         return nil
     }
     var lockedText: String { locked == true ? "已锁车" : locked == false ? "未锁车" : "锁车状态未知" }
@@ -258,8 +258,15 @@ struct VehicleExtras {
         }
         out.avgSpeed = unitText(rawText(running, "avgSpeed", "averageSpeed"), "km/h")
         out.avgFuel = unitText(rawText(running, "aveFuelConsumption", "avgFuelConsumption", "avgFuel", "averageFuelConsumption"), "L/100km")
-        out.trip1 = unitText(rawText(running, "tripMeter1"), "km")
-        out.trip2 = unitText(rawText(running, "tripMeter2"), "km")
+        func tenthsKm(_ v: String?) -> String? {
+            guard let v = v else { return nil }
+            guard let d = Double(v) else { return unitText(v, "km") }
+            let km = d / 10.0
+            let clean = km == km.rounded() ? String(format: "%.0f", km) : String(format: "%.1f", km)
+            return "\(clean) km"
+        }
+        out.trip1 = tenthsKm(rawText(running, "tripMeter1"))
+        out.trip2 = tenthsKm(rawText(running, "tripMeter2"))
         out.coolantTemp = unitText(rawText(running, "engineCoolantTemperature", "coolantTemp", "coolantTemperature"), "°C")
 
         func health(_ raw: Any?, warn: String) -> String? {
