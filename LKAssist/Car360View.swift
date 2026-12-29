@@ -37,7 +37,6 @@ struct Car360View: View {
     @State private var loading = false
     @State private var dragAccum: CGFloat = 0
     @State private var lastDragValue: CGFloat = 0
-    @State private var tilt: Double = 0
     @State private var showPicker = false
     @AppStorage("car360_override") private var overrideKey = ""
 
@@ -63,7 +62,6 @@ struct Car360View: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.92)
-                        .rotation3DEffect(.degrees(tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.35)
                 } else if !vehicle.photoUrl.isEmpty {
                     RemoteImage(urlString: vehicle.photoUrl)
                         .frame(width: geo.size.width * 0.88, height: geo.size.height * 0.78)
@@ -101,25 +99,17 @@ struct Car360View: View {
             .gesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
+                        guard frameCount > 0 else { return }
                         let dx = value.translation.width - lastDragValue
                         lastDragValue = value.translation.width
-                        if frameCount <= 0 {
-                            tilt = min(20, max(-20, tilt - value.translation.height * 0.08))
-                            return
-                        }
-                        if abs(dx) >= abs(value.translation.height * 0.15) {
-                            dragAccum += dx
-                            let step: CGFloat = 8
-                            if abs(dragAccum) >= step {
-                                let delta = Int(dragAccum / step)
-                                dragAccum -= CGFloat(delta) * step
-                                var next = frameIndex + delta
-                                next = ((next % frameCount) + frameCount) % frameCount
-                                if next != frameIndex { frameIndex = next }
-                            }
-                        } else {
-                            // 上下拖动做俯仰查看
-                            tilt = min(20, max(-20, tilt - Double(value.translation.height) * 0.05))
+                        dragAccum += dx
+                        let step: CGFloat = 8
+                        if abs(dragAccum) >= step {
+                            let delta = Int(dragAccum / step)
+                            dragAccum -= CGFloat(delta) * step
+                            var next = frameIndex + delta
+                            next = ((next % frameCount) + frameCount) % frameCount
+                            if next != frameIndex { frameIndex = next }
                         }
                     }
                     .onEnded { _ in
@@ -135,20 +125,17 @@ struct Car360View: View {
         }
         .onChange(of: vehicle.vin) { _ in
             image = nil
-            tilt = 0
             frameIndex = 0
         }
         .sheet(isPresented: $showPicker) {
             Vehicle360PickerSheet(vin: vehicle.vin, current: chosen, onSelect: { picked in
                 overrideKey = picked
                 image = nil
-                tilt = 0
                 frameIndex = 0
                 showPicker = false
             }, onClear: {
                 overrideKey = ""
                 image = nil
-                tilt = 0
                 frameIndex = 0
                 showPicker = false
             })
@@ -160,7 +147,7 @@ struct Car360View: View {
         if !overrideKey.isEmpty {
             return "手动车模：\(Vehicle360Catalog.seriesLabel(Vehicle360Catalog.seriesOf(baseKey))) · \(Vehicle360Catalog.colorLabel(Vehicle360Catalog.colorOf(baseKey)))" + (preferOld ? " · 经典外观" : "")
         }
-        return "左右拖动 360° · 上下拖动俯仰"
+        return "拖动旋转 360°"
     }
 
     private func loadCurrentFrame() async {
