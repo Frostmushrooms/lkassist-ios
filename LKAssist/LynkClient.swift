@@ -140,9 +140,12 @@ enum LynkClient {
             return v.isEmpty ? nil : "\(k)=\(v)"
         }.joined(separator: "&")
     }
-    static func deviceId() -> String {
+    static func fullDeviceId() -> String {
         let vid = UIDevice.current.identifierForVendor?.uuidString ?? "mogu"
-        return String(md5Hex("lkassist:" + vid).prefix(16))
+        return md5Hex("lkassist:" + vid)
+    }
+    static func deviceId() -> String {
+        return String(fullDeviceId().prefix(16))
     }
     static func deviceHeaders() -> [String: String] {
         ["gl_dev_name": "sdk_gphone64_arm64", "gl_dev_model": "sdk_gphone64_arm64", "gl_dev_brand": "google",
@@ -339,7 +342,7 @@ enum LynkClient {
     }
 
     static func loginByCode(mobile: String, code: String) async throws {
-        let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "hardwareDeviceId": deviceId(), "deviceId": deviceId(), "mobile": mobile, "deviceModel": "sdk_gphone64_arm64", "verificationCode": code]
+        let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "hardwareDeviceId": deviceId(), "deviceId": fullDeviceId(), "mobile": mobile, "deviceModel": "sdk_gphone64_arm64", "verificationCode": code]
         let txt = try await gw("POST", "/auth/login/mobileCodeLogin", query: q, body: "{}", loginSign: false, extra: ["certifyid": ""])
         let j = json(txt)
         let token = findString(j, "token")
@@ -379,7 +382,7 @@ enum LynkClient {
         var lastMsg = ""
         var lastCode = ""
         for cand in candidates {
-            let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "password": cand, "hardwareDeviceId": deviceId(), "deviceId": deviceId(), "challenge": certifyId, "deviceModel": "sdk_gphone64_arm64", "username": mobile]
+            let q: [String: String] = ["deviceType": "ANDROID", "appVersion": APP_VER, "password": cand, "hardwareDeviceId": deviceId(), "deviceId": fullDeviceId(), "challenge": certifyId, "deviceModel": "sdk_gphone64_arm64", "username": mobile]
             let txt = try await gw("POST", "/auth/login/sliding/login", query: q, body: "{}", loginSign: false, extra: ["certifyid": ""])
             let j = json(txt)
             let token = findString(j, "token")
