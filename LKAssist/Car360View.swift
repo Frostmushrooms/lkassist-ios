@@ -6,6 +6,12 @@ final class Car360ImageCache {
     private let cache = NSCache<NSString, UIImage>()
     private var tasks: [String: Task<UIImage?, Never>] = [:]
     private let lock = NSLock()
+    private var prefetchedKeys = Set<String>()
+
+    init() {
+        cache.countLimit = 128
+        cache.totalCostLimit = 96 * 1024 * 1024
+    }
 
     func cached(_ key: String) -> UIImage? { cache.object(forKey: key as NSString) }
 
@@ -13,13 +19,16 @@ final class Car360ImageCache {
         if let img = cached(urlString) { return img }
         lock.lock()
         if let t = tasks[urlString] { lock.unlock(); return await t.value }
-        let task = Task<UIImage?, Never> { [weak self] in
+        let task = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
             guard let url = URL(string: urlString) else { return nil }
             var req = URLRequest(url: url)
             req.timeoutInterval = 15
             guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
             let img = UIImage(data: data).map { clearNearWhiteBackground($0) }
-            if let img = img { self?.cache.setObject(img, forKey: urlString as NSString) }
+            if let img = img {
+                let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+                self?.cache.setObject(img, forKey: urlString as NSString, cost: cost)
+            }
             return img
         }
         tasks[urlString] = task
@@ -27,6 +36,39 @@ final class Car360ImageCache {
         let img = await task.value
         lock.lock(); tasks.removeValue(forKey: urlString); lock.unlock()
         return img
+    }
+
+    /// 后台预热整组 360 帧：下载 + 抠白底 + 缓存到内存，拖动时直接命中内存不再等待网络。
+    func prefetchFrames(baseKey: String, preferOld: Bool, count: Int) {
+        guard count > 0, !baseKey.isEmpty else { return }
+        let token = "\(baseKey)|\(preferOld)|\(count)"
+        lock.lock()
+        if prefetchedKeys.contains(token) { lock.unlock(); return }
+        prefetchedKeys.insert(token)
+        lock.unlock()
+        let v3 = ["http://nas.sxtvip.top:5050/LKAssist/car360_v3/", "http://10.10.1.6:5050/LKAssist/car360_v3/"]
+        let old = ["http://nas.sxtvip.top:5050/LKAssist/car360/", "http://10.10.1.6:5050/LKAssist/car360/"]
+        let bases = preferOld ? (old + v3) : (v3 + old)
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self = self else { return }
+            let indices = Array(0..<count)
+            var start = 0
+            while start < indices.count {
+                let end = min(start + 4, indices.count)
+                await withTaskGroup(of: Void.self) { group in
+                    for idx in indices[start..<end] {
+                        let name = String(format: "%02d.webp", idx)
+                        group.addTask {
+                            for base in bases {
+                                let suffix = base.contains("car360_v3/") ? "?v=2" : ""
+                                if await self.load(base + baseKey + "/" + name + suffix) != nil { break }
+                            }
+                        }
+                    }
+                }
+                start = end
+            }
+        }
     }
 }
 
@@ -119,6 +161,11 @@ struct Car360View: View {
             )
         }
         .frame(height: 198)
+        .task(id: "prefetch-\(chosen)") {
+            if !baseKey.isEmpty {
+                Car360ImageCache.shared.prefetchFrames(baseKey: baseKey, preferOld: preferOld, count: frameCount)
+            }
+        }
         .task(id: "\(chosen)|\(vehicle.photoUrl)|\(frameIndex)") {
             if frameCount > 0 && frameIndex >= frameCount { frameIndex = 0 }
             await loadCurrentFrame()
@@ -167,6 +214,14 @@ struct Car360View: View {
             "http://10.10.1.6:5050/LKAssist/car360/"
         ]
         let bases = preferOld ? (old + v3) : (v3 + old)
+        // 已预热过的帧直接同步取出，拖动跟手不卡顿
+        for base in bases {
+            let suffix = base.contains("car360_v3/") ? "?v=2" : ""
+            if let img = Car360ImageCache.shared.cached(base + baseKey + "/" + name + suffix) {
+                image = img
+                return
+            }
+        }
         for base in bases {
             let suffix = base.contains("car360_v3/") ? "?v=2" : ""
             if let img = await Car360ImageCache.shared.load(base + baseKey + "/" + name + suffix) {
