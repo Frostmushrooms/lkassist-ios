@@ -425,13 +425,13 @@ struct TripMapCanvas: View {
                     ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                     ctx.stroke(path, with: .color(Color(hex: 0x0A70B0)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                     if let s = pts.first {
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 10, y: s.y - 10, width: 20, height: 20)), with: .color(.white))
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 7.5, y: s.y - 7.5, width: 15, height: 15)), with: .color(Color(hex: 0x00805A)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 8, y: s.y - 8, width: 16, height: 16)), with: .color(.white))
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 5.8, y: s.y - 5.8, width: 11.6, height: 11.6)), with: .color(Color(hex: 0x00805A)))
                         ctx.draw(Text("起").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: s)
                     }
                     if let e = pts.last {
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 10, y: e.y - 10, width: 20, height: 20)), with: .color(.white))
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 7.5, y: e.y - 7.5, width: 15, height: 15)), with: .color(Color(hex: 0xA55F00)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 8, y: e.y - 8, width: 16, height: 16)), with: .color(.white))
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 5.8, y: e.y - 5.8, width: 11.6, height: 11.6)), with: .color(Color(hex: 0xA55F00)))
                         ctx.draw(Text("终").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: e)
                     }
                 }

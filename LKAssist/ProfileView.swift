@@ -6,6 +6,7 @@ struct ProfileView: View {
     @State private var showAbout = false
     @State private var showLogoutConfirm = false
     @State private var showVin = false
+    @State private var showExport = false
 
     var body: some View {
         ScrollView {
@@ -139,6 +140,11 @@ struct ProfileView: View {
                                 model.toast("已复制 QQ 群号：1121650239")
                             }
                             Divider().padding(.leading, 58)
+                            MenuListRow(icon: "square.and.arrow.up", tint: AppColor.blue, bg: AppColor.blueBg,
+                                        title: "导出我的数据", subtitle: "导出手动保养计划/履历与油耗记录") {
+                                showExport = true
+                            }
+                            Divider().padding(.leading, 58)
                             MenuListRow(icon: "arrow.down.circle", tint: AppColor.greenInk, bg: AppColor.greenBg,
                                         title: "检查更新", subtitle: "当前 iOS 1.0.3 · 对齐安卓 1.0.6+") {
                                 model.toast("当前 iOS 1.0.3 · 已是新版，更新请下载新版 IPA 覆盖安装")
@@ -170,6 +176,7 @@ struct ProfileView: View {
         .background(AppColor.bg.ignoresSafeArea())
         .sheet(isPresented: $showAbout) { AboutView() }
         .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
+        .sheet(isPresented: $showExport) { ActivitySheet(items: [DataExport.buildText()]) }
         .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
             Button("取消", role: .cancel) {}
             Button("退出登录", role: .destructive) { model.logout() }

@@ -208,8 +208,8 @@ struct ServiceView: View {
                     }
                     HStack {
                         miniCol("总里程", model.vehicle.mileage >= 0 ? "\(formatCount(model.vehicle.mileage)) km" : "—")
-                        miniCol("12V 电瓶", e.battery ?? "暂无数据")
                         miniCol("上次保养", lastText)
+                        miniCol("保养来源", manualActive ? "手动填写" : (!officialDate.isEmpty ? "官方履历" : "官方云端"))
                     }
                     Divider()
                     HStack(spacing: 8) {

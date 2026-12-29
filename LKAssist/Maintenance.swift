@@ -15,7 +15,13 @@ struct MaintenanceRecord: Identifiable {
     let finishAt: Double
     let appointment: Bool
     var manual: Bool = false
+    var manualItems: [ManualMaintItem] = []
     var id: String { "\(proxyId)-\(serviceProxyCode)-\(Int(startAt))" }
+}
+
+struct ManualMaintItem: Codable, Hashable {
+    var name: String
+    var amount: Double
 }
 
 enum MaintenanceLocal {
@@ -31,8 +37,16 @@ enum MaintenanceLocal {
             if id.isEmpty || date.isEmpty { continue }
             let km = (o["mileage"] as? Int) ?? -1
             let note = (o["note"] as? String) ?? ""
+            var items: [ManualMaintItem] = []
+            if let arr = o["items"] as? [[String: Any]] {
+                for it in arr {
+                    let n = (it["name"] as? String) ?? ""
+                    let a = (it["amount"] as? Double) ?? Double((it["amount"] as? Int) ?? 0)
+                    if !n.isEmpty || a > 0 { items.append(ManualMaintItem(name: n.isEmpty ? "保养项目" : n, amount: a)) }
+                }
+            }
             let ms = dateMillis(date)
-            out.append(MaintenanceRecord(proxyId: "manual:\(id)", serviceProxyCode: "", orderType: "M", orderTypeName: "保养", plate: "", vehicleStyle: "", mileage: km >= 0 ? km : nil, dealerName: note.isEmpty ? "手动填写" : note, startAt: ms, finishAt: ms, appointment: false, manual: true))
+            out.append(MaintenanceRecord(proxyId: "manual:\(id)", serviceProxyCode: "", orderType: "M", orderTypeName: "保养", plate: "", vehicleStyle: "", mileage: km >= 0 ? km : nil, dealerName: note.isEmpty ? "手动填写" : note, startAt: ms, finishAt: ms, appointment: false, manual: true, manualItems: items))
         }
         return out
     }
@@ -48,12 +62,15 @@ enum MaintenanceLocal {
         }
     }
 
-    static func add(date: String, mileage: Int, note: String) {
+    static func add(date: String, mileage: Int, note: String, items: [ManualMaintItem] = []) {
         var arr = readArray()
         let id = String(UUID().uuidString.prefix(8))
-        arr.append(["id": id, "date": date, "mileage": mileage, "note": note])
+        let itemArr: [[String: Any]] = items.map { ["name": $0.name, "amount": $0.amount] }
+        arr.append(["id": id, "date": date, "mileage": mileage, "note": note, "items": itemArr])
         writeArray(arr)
     }
+
+    static func exportArray() -> [[String: Any]] { readArray() }
 
     static func remove(proxyId: String) {
         let id = proxyId.replacingOccurrences(of: "manual:", with: "")
@@ -508,8 +525,8 @@ struct MaintenanceListView: View {
             MaintenanceDetailView(record: rec)
         }
         .sheet(isPresented: $showManualAdd) {
-            ManualMaintenanceForm { date, km, note in
-                MaintenanceLocal.add(date: date, mileage: km, note: note)
+            ManualMaintenanceForm { date, km, note, items in
+                MaintenanceLocal.add(date: date, mileage: km, note: note, items: items)
                 manualRecords = MaintenanceLocal.manualRecords()
                 showManualAdd = false
             }
@@ -545,6 +562,24 @@ struct MaintenanceListView: View {
                     } else {
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Color(hex: 0x93A5B5))
                     }
+                }
+                if rec.manual && !rec.manualItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(rec.manualItems.enumerated()), id: \.offset) { _, it in
+                            HStack {
+                                Text(it.name).font(.system(size: 11)).foregroundColor(AppColor.text2)
+                                Spacer()
+                                Text(String(format: "¥%.2f", it.amount)).font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.ink)
+                            }
+                        }
+                        Divider()
+                        HStack {
+                            Text("合计").font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.sub)
+                            Spacer()
+                            Text(String(format: "¥%.2f", rec.manualItems.reduce(0) { $0 + $1.amount })).font(.system(size: 12.5, weight: .heavy)).foregroundColor(AppColor.orange)
+                        }
+                    }
+                    .padding(9).background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
                 }
                 Text(rec.dealerName.isEmpty ? "维保服务中心" : rec.dealerName)
                     .font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(2)
@@ -589,11 +624,15 @@ struct MaintenanceListView: View {
 
 struct ManualMaintenanceForm: View {
     @Environment(\.presentationMode) var presentationMode
-    let onSave: (String, Int, String) -> Void
+    let onSave: (String, Int, String, [ManualMaintItem]) -> Void
     @State private var date: String = ""
     @State private var mileage: String = ""
     @State private var note: String = ""
+    @State private var itemNames: [String] = [""]
+    @State private var itemAmounts: [String] = [""]
     @State private var error: String? = nil
+
+    private var total: Double { itemAmounts.reduce(0) { $0 + (Double($1) ?? 0) } }
 
     var body: some View {
         ZStack {
@@ -618,8 +657,34 @@ struct ManualMaintenanceForm: View {
                             TextField("例如 125000", text: Binding(get: { mileage }, set: { mileage = String($0.filter { $0.isNumber }) }))
                                 .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 42)
                                 .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
-                            Text("保养项目 / 门店备注（可不填）").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                            TextField("例如 更换机油机滤 · 自带机油", text: $note)
+                            HStack {
+                                Text("保养项目与金额").font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.text2)
+                                Spacer()
+                                Text(String(format: "合计 ¥%.2f", total)).font(.system(size: 11.5, weight: .heavy)).foregroundColor(AppColor.orange)
+                            }
+                            ForEach(itemNames.indices, id: \.self) { idx in
+                                HStack(spacing: 6) {
+                                    TextField("项目 \(idx + 1)", text: Binding(get: { itemNames[idx] }, set: { itemNames[idx] = $0 }))
+                                        .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(height: 38)
+                                        .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 9))
+                                    TextField("金额", text: Binding(get: { itemAmounts[idx] }, set: { itemAmounts[idx] = String($0.filter { $0.isNumber || $0 == "." }.prefix(8)) }))
+                                        .keyboardType(.decimalPad)
+                                        .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).frame(width: 82, height: 38)
+                                        .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 9))
+                                    if itemNames.count > 1 {
+                                        Button("✕") {
+                                            itemNames.remove(at: idx); itemAmounts.remove(at: idx)
+                                        }.font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.sub)
+                                    }
+                                }
+                            }
+                            Button("＋ 添加项目") {
+                                itemNames.append(""); itemAmounts.append("")
+                            }
+                            .font(.system(size: 11.5, weight: .bold)).foregroundColor(AppColor.orange)
+                            .frame(maxWidth: .infinity).frame(height: 34).background(AppColor.orangeBg).clipShape(RoundedRectangle(cornerRadius: 9))
+                            Text("门店 / 备注（可不填）").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                            TextField("例如 自带机油到店保养", text: $note)
                                 .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 42)
                                 .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
                         }
@@ -647,7 +712,14 @@ struct ManualMaintenanceForm: View {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
         guard f.date(from: d) != nil else { error = "日期格式应为 yyyy-MM-dd，例如 2026-05-10"; return }
         let km = Int(mileage) ?? -1
-        onSave(d, km, note.trimmingCharacters(in: .whitespaces))
+        var items: [ManualMaintItem] = []
+        for i in itemNames.indices {
+            let n = itemNames[i].trimmingCharacters(in: .whitespaces)
+            let a = Double(itemAmounts[i]) ?? 0
+            if n.isEmpty && a <= 0 { continue }
+            items.append(ManualMaintItem(name: n.isEmpty ? "保养项目" : n, amount: a))
+        }
+        onSave(d, km, note.trimmingCharacters(in: .whitespaces), items)
     }
 }
 

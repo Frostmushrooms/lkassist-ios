@@ -309,7 +309,9 @@ struct VehicleExtras {
                 out.updatedText = f.string(from: Date(timeIntervalSince1970: ms / 1000))
             }
         }
-        let speed = rawText(basic, "speed").flatMap({ Double($0) }) ?? rawText(running, "engineSpeed", "engineRpm", "engineSpeedValue").flatMap({ Double($0) })
+        let rawSpeed = rawText(basic, "speed").flatMap({ Double($0) }) ?? rawText(running, "engineSpeed", "engineRpm", "engineSpeedValue").flatMap({ Double($0) })
+        // 熄火停车时车机偶发上报 speed=65535 等无效哨兵值，不能据此判断发动机运行
+        let speed = rawSpeed.flatMap { $0 >= 0 && $0 <= 250 ? $0 : nil }
         out.engineRunning = (speed ?? 0) > 0.5
         return out
     }
