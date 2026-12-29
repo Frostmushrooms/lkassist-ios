@@ -392,6 +392,7 @@ struct TripMapCanvas: View {
     let trip: TripItem
     let image: UIImage?
     let vp: TripMapCalc.Viewport?
+    var zoom: CGFloat = 1
 
     var body: some View {
         GeometryReader { geo in
@@ -422,17 +423,23 @@ struct TripMapCanvas: View {
                     var path = Path()
                     path.move(to: pts[0])
                     for p in pts.dropFirst() { path.addLine(to: p) }
-                    ctx.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
-                    ctx.stroke(path, with: .color(Color(hex: 0x0A70B0)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    let z = max(1, zoom)
+                    // 缩放反向补偿线宽，地图放大后路线仍然保持细线
+                    ctx.stroke(path, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 2.0 / z, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path, with: .color(Color(hex: 0x00BFA5)), style: StrokeStyle(lineWidth: 1.15 / z, lineCap: .round, lineJoin: .round))
                     if let s = pts.first {
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 8, y: s.y - 8, width: 16, height: 16)), with: .color(.white))
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - 5.8, y: s.y - 5.8, width: 11.6, height: 11.6)), with: .color(Color(hex: 0x00805A)))
-                        ctx.draw(Text("起").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: s)
+                        let r = 7.0 / z
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)), with: .color(.white))
+                        let r2 = 5.0 / z
+                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - r2, y: s.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(Color(hex: 0x00805A)))
+                        ctx.draw(Text("起").font(.system(size: 7.5 / z, weight: .bold)).foregroundColor(.white), at: s)
                     }
                     if let e = pts.last {
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 8, y: e.y - 8, width: 16, height: 16)), with: .color(.white))
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - 5.8, y: e.y - 5.8, width: 11.6, height: 11.6)), with: .color(Color(hex: 0xA55F00)))
-                        ctx.draw(Text("终").font(.system(size: 8, weight: .bold)).foregroundColor(.white), at: e)
+                        let r = 7.0 / z
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - r, y: e.y - r, width: r * 2, height: r * 2)), with: .color(.white))
+                        let r2 = 5.0 / z
+                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - r2, y: e.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(Color(hex: 0xA55F00)))
+                        ctx.draw(Text("终").font(.system(size: 7.5 / z, weight: .bold)).foregroundColor(.white), at: e)
                     }
                 }
                 if trip.points.count < 2 {
@@ -484,7 +491,7 @@ struct ZoomableTripMap: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                TripMapCanvas(trip: trip, image: image, vp: vp)
+                TripMapCanvas(trip: trip, image: image, vp: vp, zoom: scale)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .scaleEffect(scale)
                     .offset(offset)

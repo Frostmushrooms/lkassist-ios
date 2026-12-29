@@ -20,10 +20,10 @@ struct VehicleView: View {
                 }
                 vehicleCard
                 statsGrid
+                FuelLogPreviewCard(onOpen: { start in model.openFuelLog(startForm: start) })
                 TripsPreviewCard(store: TripStore.shared, loggedIn: model.loggedIn,
                                  onOpenAll: { showAllTrips = true },
                                  onOpenTrip: { selectedTripId = $0 })
-                FuelLogPreviewCard(onOpen: { start in model.openFuelLog(startForm: start) })
                 locationCard
                 Spacer().frame(height: 16)
             }
