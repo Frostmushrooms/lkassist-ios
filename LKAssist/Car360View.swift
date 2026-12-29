@@ -32,103 +32,88 @@ final class Car360ImageCache {
 
 struct Car360View: View {
     let vehicle: VehicleInfo
-    @State private var frameIndex = 4
+    @State private var frameIndex = 0
     @State private var image: UIImage?
     @State private var loading = false
     @State private var dragAccum: CGFloat = 0
     @State private var lastDragValue: CGFloat = 0
+    @State private var tilt: Double = 0
     @State private var showPicker = false
     @AppStorage("car360_override") private var overrideKey = ""
 
     private var autoKey: String? { Vehicle360Data.key(for: vehicle) }
-    private var key: String? { overrideKey.isEmpty ? autoKey : overrideKey }
-    private var keyExists: Bool {
-        guard let k = key else { return false }
-        return Vehicle360Data.sets[k] != nil
-    }
-    private var frameCount: Int { key.flatMap { Vehicle360Data.sets[$0] } ?? 0 }
+    private var chosen: String { overrideKey.isEmpty ? (autoKey ?? "") : overrideKey }
+    private var preferOld: Bool { chosen.hasSuffix("@old") }
+    private var baseKey: String { String(chosen.split(separator: "@").first ?? "") }
+    private var keyExists: Bool { !baseKey.isEmpty && Vehicle360Data.sets[baseKey] != nil }
+    private var frameCount: Int { Vehicle360Data.sets[baseKey] ?? 0 }
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // 棚拍风格展示背景：垂直渐变 + 中央光晕 + 地平线 + 车底阴影
-                let dark = AppTheme.isDark
-                LinearGradient(
-                    colors: dark ? [Color(hex: 0x242424), Color(hex: 0x050505)] : [Color(hex: 0xF5FAFF), Color(hex: 0xD3E5F4)],
-                    startPoint: .top, endPoint: .bottom
-                )
-                Circle()
-                    .fill(RadialGradient(
-                        colors: [dark ? Color(hex: 0x2C7FB8).opacity(0.34) : Color.white.opacity(0.95), .clear],
-                        center: .center, startRadius: 0, endRadius: geo.size.width * 0.5
-                    ))
-                    .frame(width: geo.size.width * 1.05, height: geo.size.width * 1.05)
-                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.42)
-                Rectangle()
-                    .fill(dark ? Color.white.opacity(0.08) : Color(hex: 0x0A70B0).opacity(0.12))
-                    .frame(width: geo.size.width * 0.84, height: 1)
-                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.69)
-                Ellipse()
-                    .fill(dark ? Color.black.opacity(0.55) : Color(hex: 0x1C3E57).opacity(0.17))
-                    .frame(width: geo.size.width * 0.6, height: geo.size.height * 0.09)
-                    .position(x: geo.size.width * 0.5, y: geo.size.height * 0.80)
-
+                // 纯车模：不加背景、底板或阴影，透明车图直接浮在卡片上
                 if let img = image {
                     Image(uiImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: geo.size.width * 0.94, height: geo.size.height * 0.92)
+                        .frame(width: geo.size.width * 0.96, height: geo.size.height * 0.92)
+                        .rotation3DEffect(.degrees(tilt), axis: (x: 1, y: 0, z: 0), perspective: 0.35)
                 } else if !vehicle.photoUrl.isEmpty {
                     RemoteImage(urlString: vehicle.photoUrl)
-                        .frame(width: geo.size.width * 0.86, height: geo.size.height * 0.78)
+                        .frame(width: geo.size.width * 0.88, height: geo.size.height * 0.78)
                 } else {
                     VStack(spacing: 8) {
                         Image(systemName: "car.fill").font(.system(size: 54, weight: .semibold)).foregroundColor(AppColor.brand.opacity(0.55))
                         Text(vehicle.model).font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.text2)
                     }
                 }
-
                 VStack {
                     HStack {
                         Spacer()
                         Button { showPicker = true } label: {
                             Text("换车模")
                                 .font(.system(size: 9.5, weight: .bold))
-                                .foregroundColor(dark ? Color(hex: 0xCFCFCF) : Color(hex: 0x44576A))
+                                .foregroundColor(AppColor.text2)
                                 .padding(.horizontal, 9).padding(.vertical, 5)
-                                .background(dark ? Color(hex: 0x141414).opacity(0.72) : Color.white.opacity(0.8))
+                                .background(AppColor.bg)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .padding(8)
+                        .padding(2)
                     }
                     Spacer()
                     Text(hintText)
                         .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(dark ? Color(hex: 0xCFCFCF) : Color(hex: 0x44576A))
+                        .foregroundColor(AppColor.sub)
                         .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(dark ? Color(hex: 0x141414).opacity(0.68) : Color.white.opacity(0.8))
+                        .background(AppColor.bg)
                         .clipShape(Capsule())
-                        .padding(.bottom, 6)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
-                        guard frameCount > 0 else { return }
                         let dx = value.translation.width - lastDragValue
                         lastDragValue = value.translation.width
-                        dragAccum += dx
-                        let step: CGFloat = 8
-                        if abs(dragAccum) >= step {
-                            let delta = Int(dragAccum / step)
-                            dragAccum -= CGFloat(delta) * step
-                            var next = frameIndex + delta
-                            next = ((next % frameCount) + frameCount) % frameCount
-                            if next != frameIndex { frameIndex = next }
+                        if frameCount <= 0 {
+                            tilt = min(20, max(-20, tilt - value.translation.height * 0.08))
+                            return
+                        }
+                        if abs(dx) >= abs(value.translation.height * 0.15) {
+                            dragAccum += dx
+                            let step: CGFloat = 8
+                            if abs(dragAccum) >= step {
+                                let delta = Int(dragAccum / step)
+                                dragAccum -= CGFloat(delta) * step
+                                var next = frameIndex + delta
+                                next = ((next % frameCount) + frameCount) % frameCount
+                                if next != frameIndex { frameIndex = next }
+                            }
+                        } else {
+                            // 上下拖动做俯仰查看
+                            tilt = min(20, max(-20, tilt - Double(value.translation.height) * 0.05))
                         }
                     }
                     .onEnded { _ in
@@ -137,168 +122,67 @@ struct Car360View: View {
                     }
             )
         }
-        .frame(height: 210)
-        .task(id: "\(key ?? "none")|\(vehicle.photoUrl)|\(frameIndex)") {
-            if frameCount > 0 && frameIndex >= frameCount { frameIndex = 4 % max(frameCount, 1) }
+        .frame(height: 198)
+        .task(id: "\(chosen)|\(vehicle.photoUrl)|\(frameIndex)") {
+            if frameCount > 0 && frameIndex >= frameCount { frameIndex = 0 }
             await loadCurrentFrame()
         }
         .onChange(of: vehicle.vin) { _ in
             image = nil
-            frameIndex = frameCount > 0 ? 4 % max(frameCount, 1) : 4
+            tilt = 0
+            frameIndex = 0
         }
         .sheet(isPresented: $showPicker) {
-            Vehicle360PickerSheet(current: key ?? "", onSelect: { picked in
+            Vehicle360PickerSheet(vin: vehicle.vin, current: chosen, onSelect: { picked in
                 overrideKey = picked
                 image = nil
+                tilt = 0
                 frameIndex = 0
                 showPicker = false
             }, onClear: {
                 overrideKey = ""
                 image = nil
-                frameIndex = 4
+                tilt = 0
+                frameIndex = 0
                 showPicker = false
             })
         }
     }
 
     private var hintText: String {
-        if !overrideKey.isEmpty && (!keyExists || image == nil) { return "该车型/颜色素材暂缺 · 已回退实车图" }
+        if !overrideKey.isEmpty && (!keyExists || (image == nil && !vehicle.photoUrl.isEmpty)) { return "该车型/颜色素材暂缺 · 已回退实车图" }
         if !overrideKey.isEmpty {
-            return "手动车模：\(Vehicle360Catalog.seriesLabel(Vehicle360Catalog.seriesOf(overrideKey))) · \(Vehicle360Catalog.colorLabel(Vehicle360Catalog.colorOf(overrideKey)))"
+            return "手动车模：\(Vehicle360Catalog.seriesLabel(Vehicle360Catalog.seriesOf(baseKey))) · \(Vehicle360Catalog.colorLabel(Vehicle360Catalog.colorOf(baseKey)))" + (preferOld ? " · 经典外观" : "")
         }
-        return "拖动旋转 360°"
+        return "左右拖动 360° · 上下拖动俯仰"
     }
 
     private func loadCurrentFrame() async {
-        guard let key = key, frameCount > 0 else {
+        guard !baseKey.isEmpty, frameCount > 0 else {
             image = nil
             if !vehicle.photoUrl.isEmpty, let first = await Car360ImageCache.shared.load(vehicle.photoUrl) { image = first }
             return
         }
         let idx = ((frameIndex % frameCount) + frameCount) % frameCount
         let name = String(format: "%02d.webp", idx)
-        let bases = [
+        let v3 = [
             "http://nas.sxtvip.top:5050/LKAssist/car360_v3/",
-            "http://10.10.1.6:5050/LKAssist/car360_v3/",
+            "http://10.10.1.6:5050/LKAssist/car360_v3/"
+        ]
+        let old = [
             "http://nas.sxtvip.top:5050/LKAssist/car360/",
             "http://10.10.1.6:5050/LKAssist/car360/"
         ]
+        let bases = preferOld ? (old + v3) : (v3 + old)
         for base in bases {
             let suffix = base.contains("car360_v3/") ? "?v=2" : ""
-            if let img = await Car360ImageCache.shared.load(base + key + "/" + name + suffix) {
+            if let img = await Car360ImageCache.shared.load(base + baseKey + "/" + name + suffix) {
                 image = img
                 return
             }
         }
         image = nil
         if !vehicle.photoUrl.isEmpty, let img = await Car360ImageCache.shared.load(vehicle.photoUrl) { image = img }
-    }
-}
-
-struct Vehicle360Catalog {
-    static let series: [(String, String)] = [
-        ("01", "领克 01"), ("02hatch", "领克 02 Hatchback"), ("03", "领克 03"), ("05", "领克 05"),
-        ("06", "领克 06"), ("07", "领克 07"), ("07GT", "领克 07 GT"), ("08", "领克 08"),
-        ("09", "领克 09"), ("10", "领克 10 / Z10"), ("20", "领克 20 / Z20"), ("900", "领克 900"), ("900L", "领克 900L")
-    ]
-    static let colorsForSeries: [String: [String]] = [
-        "01": ["black", "white", "grey", "blue", "green", "red", "silver", "gold"],
-        "02hatch": ["orange", "black", "white", "grey", "blue", "red", "silver"],
-        "03": ["black", "white", "grey", "blue", "purple", "red", "silver", "green"],
-        "05": ["black", "white", "grey", "silver", "red", "blue", "gold"],
-        "06": ["beige", "white", "grey", "blue", "green", "pink", "purple", "black"],
-        "07": ["black", "white", "grey", "blue", "purple", "silver", "green"],
-        "07GT": ["black", "white", "grey", "blue", "silver"],
-        "08": ["black", "white", "grey", "silver", "gold", "green", "blue"],
-        "09": ["black", "white", "grey", "silver", "blue", "green", "purple"],
-        "10": ["black", "white", "grey", "blue", "gold", "purple", "beige", "silver"],
-        "20": ["black", "white", "grey", "silver", "blue", "gold", "beige", "pink", "purple", "red"],
-        "900": ["black", "white", "grey", "silver", "blue"],
-        "900L": ["black", "gold", "red", "white", "silver", "blue"]
-    ]
-    static let colorLabels: [String: String] = [
-        "black": "黑色", "white": "白色", "grey": "灰色", "silver": "银色", "blue": "蓝色",
-        "green": "绿色", "red": "红色", "orange": "橙色", "gold": "金色", "beige": "米色",
-        "pink": "粉色", "purple": "紫色"
-    ]
-    static func colorLabel(_ k: String) -> String { colorLabels[k] ?? k }
-    static func seriesLabel(_ k: String) -> String { series.first(where: { $0.0 == k })?.1 ?? k }
-    static func seriesOf(_ k: String) -> String { String(k.split(separator: "/").first ?? "") }
-    static func colorOf(_ k: String) -> String { k.split(separator: "/").count > 1 ? String(k.split(separator: "/")[1]) : "" }
-}
-
-struct Vehicle360PickerSheet: View {
-    @Environment(\.presentationMode) var presentationMode
-    let current: String
-    let onSelect: (String) -> Void
-    let onClear: () -> Void
-    @State private var series = "01"
-
-    var body: some View {
-        ZStack {
-            AppColor.bg.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("更换 3D 车模 / 颜色").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
-                            Text("手动选择车型与颜色；部分冷门组合官方暂无 3D 素材，选择后会回退实车图").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                        }
-                        Spacer()
-                        Button { presentationMode.wrappedValue.dismiss() } label: {
-                            Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.ink)
-                                .frame(width: 34, height: 34).background(AppColor.card).clipShape(Circle())
-                                .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
-                        }
-                    }
-                    .padding(.top, 14)
-                    Text("车型").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(Array(Vehicle360Catalog.series.enumerated()), id: \.offset) { _, item in
-                                let active = series == item.0
-                                Button { series = item.0 } label: {
-                                    Text(item.1.replacingOccurrences(of: "领克 ", with: ""))
-                                        .font(.system(size: 11.5, weight: active ? .heavy : .semibold))
-                                        .foregroundColor(active ? AppColor.brand : AppColor.text2)
-                                        .padding(.horizontal, 9).padding(.vertical, 7)
-                                        .background(active ? AppColor.brandSoft : AppColor.bg)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
-                                }.buttonStyle(PlainButtonStyle())
-                            }
-                        }
-                    }
-                    Text("颜色").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                    let colors = Vehicle360Catalog.colorsForSeries[series] ?? ["black"]
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                        ForEach(colors, id: \.self) { c in
-                            let key = "\(series)/\(c)"
-                            let active = current == key
-                            let exists = Vehicle360Data.sets[key] != nil
-                            Button { onSelect(key) } label: {
-                                Text(Vehicle360Catalog.colorLabel(c) + (exists ? "" : " · 缺"))
-                                    .font(.system(size: 10.5, weight: active ? .heavy : .semibold))
-                                    .foregroundColor(active ? AppColor.brand : (exists ? AppColor.text2 : AppColor.sub))
-                                    .frame(maxWidth: .infinity).frame(height: 34)
-                                    .background(active ? AppColor.brandSoft : AppColor.bg)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
-                            }.buttonStyle(PlainButtonStyle())
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        SoftButton(title: "恢复自动识别", action: onClear, bg: AppColor.bg, fg: AppColor.text2, height: 42)
-                        SoftButton(title: "关闭", action: { presentationMode.wrappedValue.dismiss() }, bg: AppColor.brandSoft, fg: AppColor.brand, height: 42)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.bottom, 24)
-            }
-        }
-        .onAppear {
-            let s = Vehicle360Catalog.seriesOf(current)
-            if Vehicle360Catalog.colorsForSeries[s] != nil { series = s }
-        }
     }
 }
 
@@ -360,4 +244,158 @@ private func clearNearWhiteBackground(_ image: UIImage) -> UIImage {
     }
     guard let out = ctx.makeImage() else { return image }
     return UIImage(cgImage: out, scale: image.scale, orientation: image.imageOrientation)
+}
+
+
+struct Vehicle360Catalog {
+    static let series: [(String, String)] = [
+        ("01", "领克 01"), ("02hatch", "领克 02 Hatchback"), ("03", "领克 03"), ("05", "领克 05"),
+        ("06", "领克 06"), ("07", "领克 07"), ("07GT", "领克 07 GT"), ("08", "领克 08"),
+        ("09", "领克 09"), ("10", "领克 10 / Z10"), ("20", "领克 20 / Z20"), ("900", "领克 900"), ("900L", "领克 900L")
+    ]
+    static let colorsForSeries: [String: [String]] = [
+        "01": ["black", "white", "grey", "blue", "green", "red", "silver", "gold"],
+        "02hatch": ["orange", "black", "white", "grey", "blue", "red", "silver"],
+        "03": ["black", "white", "grey", "blue", "purple", "red", "silver", "green"],
+        "05": ["black", "white", "grey", "silver", "red", "blue", "gold"],
+        "06": ["beige", "white", "grey", "blue", "green", "pink", "purple", "black"],
+        "07": ["black", "white", "grey", "blue", "purple", "silver", "green"],
+        "07GT": ["black", "white", "grey", "blue", "silver"],
+        "08": ["black", "white", "grey", "silver", "gold", "green", "blue"],
+        "09": ["black", "white", "grey", "silver", "blue", "green", "purple"],
+        "10": ["black", "white", "grey", "blue", "gold", "purple", "beige", "silver"],
+        "20": ["black", "white", "grey", "silver", "blue", "gold", "beige", "pink", "purple", "red"],
+        "900": ["black", "white", "grey", "silver", "blue"],
+        "900L": ["black", "gold", "red", "white", "silver", "blue"]
+    ]
+    static let oldSets: Set<String> = [
+        "01/black", "01/blue", "01/green", "01/grey", "01/red", "01/white",
+        "03/black", "03/grey", "03/purple", "03/red", "03/silver", "03/white",
+        "06/blue", "06/green", "06/grey", "06/pink", "06/white",
+        "07/black", "07/blue", "07/grey", "07/purple", "07/silver", "07/white",
+        "07GT/black", "07GT/blue", "07GT/grey", "07GT/silver", "07GT/white",
+        "08/black", "08/gold", "08/green", "08/grey", "08/silver", "08/white",
+        "09/black", "09/blue", "09/green", "09/purple", "09/silver", "09/white",
+        "10/beige", "10/black", "10/blue", "10/gold", "10/purple", "10/white",
+        "20/beige", "20/gold", "20/purple", "20/red", "20/silver",
+        "900/black", "900/blue", "900/grey", "900/silver", "900/white",
+        "900L/black", "900L/gold", "900L/red", "900L/white"
+    ]
+    static let colorLabels: [String: String] = [
+        "black": "黑色", "white": "白色", "grey": "灰色", "silver": "银色", "blue": "蓝色",
+        "green": "绿色", "red": "红色", "orange": "橙色", "gold": "金色", "beige": "米色",
+        "pink": "粉色", "purple": "紫色"
+    ]
+    static func colorLabel(_ k: String) -> String { colorLabels[k] ?? k }
+    static func seriesLabel(_ k: String) -> String { series.first(where: { $0.0 == k })?.1 ?? k }
+    static func seriesOf(_ k: String) -> String { String(k.split(separator: "/").first ?? "") }
+    static func colorOf(_ k: String) -> String {
+        let base = k.split(separator: "@").first.map(String.init) ?? k
+        let parts = base.split(separator: "/")
+        return parts.count > 1 ? String(parts[1]) : ""
+    }
+    static func isOld(_ k: String) -> Bool { k.hasSuffix("@old") }
+    static func yearFromVin(_ vin: String) -> Int? {
+        let chars = Array(vin.uppercased())
+        if chars.count < 11 { return nil }
+        let table: [Character: Int] = ["A": 2010, "B": 2011, "C": 2012, "D": 2013, "E": 2014, "F": 2015, "G": 2016, "H": 2017, "J": 2018, "K": 2019, "L": 2020, "M": 2021, "N": 2022, "P": 2023, "R": 2024, "S": 2025, "T": 2026]
+        return table[chars[9]]
+    }
+}
+
+struct Vehicle360PickerSheet: View {
+    @Environment(\.presentationMode) var presentationMode
+    let vin: String
+    let current: String
+    let onSelect: (String) -> Void
+    let onClear: () -> Void
+    @State private var series = "01"
+    @State private var classic = false
+
+    private var vinYear: Int? { Vehicle360Catalog.yearFromVin(vin) }
+
+    var body: some View {
+        ZStack {
+            AppColor.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("更换 3D 车模 / 颜色 / 外观版本").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text((vinYear.map { "VIN 识别年款约 \($0) 年。" } ?? "") + "同型号不同年款外观可能不同，可切换新版/经典外观；部分组合官方暂无 3D 素材，选择后会回退实车图")
+                                .font(.system(size: 11)).foregroundColor(AppColor.sub)
+                        }
+                        Spacer()
+                        Button { presentationMode.wrappedValue.dismiss() } label: {
+                            Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.ink)
+                                .frame(width: 34, height: 34).background(AppColor.card).clipShape(Circle())
+                                .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
+                        }
+                    }
+                    .padding(.top, 14)
+                    Text("车型").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(Vehicle360Catalog.series.enumerated()), id: \.offset) { _, item in
+                                let active = series == item.0
+                                Button { series = item.0 } label: {
+                                    Text(item.1.replacingOccurrences(of: "领克 ", with: ""))
+                                        .font(.system(size: 11.5, weight: active ? .heavy : .semibold))
+                                        .foregroundColor(active ? AppColor.brand : AppColor.text2)
+                                        .padding(.horizontal, 9).padding(.vertical, 7)
+                                        .background(active ? AppColor.brandSoft : AppColor.bg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
+                                }.buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                    }
+                    Text("外观版本").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                    HStack(spacing: 8) {
+                        ForEach([false, true], id: \.self) { old in
+                            let active = classic == old
+                            Button { classic = old } label: {
+                                Text(old ? "经典外观（旧款）" : "新版外观（官方 3D）").font(.system(size: 10.5, weight: active ? .heavy : .semibold))
+                                    .foregroundColor(active ? AppColor.brand : AppColor.text2)
+                                    .frame(maxWidth: .infinity).frame(height: 36)
+                                    .background(active ? AppColor.brandSoft : AppColor.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
+                            }.buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    Text("颜色" + (classic ? "（旧版缺少的颜色会自动尝试新版）" : "")).font(.system(size: 11)).foregroundColor(AppColor.sub)
+                    let colors = Vehicle360Catalog.colorsForSeries[series] ?? ["black"]
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                        ForEach(colors, id: \.self) { c in
+                            let baseKey = "\(series)/\(c)"
+                            let fullKey = classic ? baseKey + "@old" : baseKey
+                            let active = current == fullKey
+                            let exists = Vehicle360Data.sets[baseKey] != nil || (classic && Vehicle360Catalog.oldSets.contains(baseKey))
+                            let oldHas = Vehicle360Catalog.oldSets.contains(baseKey)
+                            Button { onSelect(fullKey) } label: {
+                                Text(Vehicle360Catalog.colorLabel(c) + (! (Vehicle360Data.sets[baseKey] != nil) ? " · 缺" : (classic && !oldHas ? " · 新版" : "")))
+                                    .font(.system(size: 10, weight: active ? .heavy : .semibold))
+                                    .foregroundColor(active ? AppColor.brand : (exists ? AppColor.text2 : AppColor.sub))
+                                    .frame(maxWidth: .infinity).frame(height: 34)
+                                    .background(active ? AppColor.brandSoft : AppColor.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
+                            }.buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        SoftButton(title: "恢复自动识别", action: onClear, bg: AppColor.bg, fg: AppColor.text2, height: 42)
+                        SoftButton(title: "关闭", action: { presentationMode.wrappedValue.dismiss() }, bg: AppColor.brandSoft, fg: AppColor.brand, height: 42)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .onAppear {
+            let s = Vehicle360Catalog.seriesOf(current)
+            if Vehicle360Catalog.colorsForSeries[s] != nil { series = s }
+            classic = Vehicle360Catalog.isOld(current)
+        }
+    }
 }
