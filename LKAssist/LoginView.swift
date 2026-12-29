@@ -223,7 +223,15 @@ struct LoginView: View {
             if let cfg = captchaConfig {
                 CaptchaOverlay(configJson: cfg, busy: captchaBusy,
                                onClose: { if !captchaBusy { captchaConfig = nil } },
-                               onReady: { payload in handleCaptcha(payload) })
+                               onReady: { payload in handleCaptcha(payload) },
+                               onError: { msg in
+                                   if !captchaBusy {
+                                       captchaConfig = nil
+                                       if mode == "password" { passwordError = "滑块验证加载失败：\(msg)，请重试" }
+                                       else { smsError = "滑块验证加载失败：\(msg)，请重试" }
+                                       sendingSms = false
+                                   }
+                               })
             }
         }
     }

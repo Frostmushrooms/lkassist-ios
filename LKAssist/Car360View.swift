@@ -99,7 +99,13 @@ struct Car360View: View {
         }
         let idx = ((frameIndex % frameCount) + frameCount) % frameCount
         let name = String(format: "%02d.webp", idx)
-        let bases = ["http://nas.sxtvip.top:5050/LKAssist/car360/", "http://10.10.1.6:5050/LKAssist/car360/"]
+        // 与安卓一致：优先使用官网 3D 展厅采集的官方车图（720x440 WebP），旧版 car360 仅作兜底
+        let bases = [
+            "http://nas.sxtvip.top:5050/LKAssist/car360_v3/",
+            "http://10.10.1.6:5050/LKAssist/car360_v3/",
+            "http://nas.sxtvip.top:5050/LKAssist/car360/",
+            "http://10.10.1.6:5050/LKAssist/car360/"
+        ]
         for base in bases {
             if let img = await Car360ImageCache.shared.load(base + key + "/" + name) {
                 image = img

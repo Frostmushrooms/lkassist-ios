@@ -336,16 +336,18 @@ struct VehicleExtras {
 // 领克全系 360 车图：key -> 帧数（与安卓端 Vehicle360Data 一致）
 enum Vehicle360Data {
     static let sets: [String: Int] = [
+        "02hatch/orange": 36, "02hatch/grey": 36, "02hatch/black": 36, "02hatch/white": 36,
+        "02hatch/silver": 36, "02hatch/blue": 36, "02hatch/red": 36,
         "01/black": 36, "01/blue": 36, "01/green": 36, "01/grey": 36, "01/red": 30, "01/white": 36,
         "03/black": 36, "03/grey": 36, "03/purple": 36, "03/red": 36, "03/silver": 36, "03/white": 36,
-        "06/blue": 30, "06/green": 36, "06/grey": 30, "06/pink": 8, "06/white": 30,
-        "07/black": 30, "07/blue": 30, "07/grey": 30, "07/purple": 36, "07/silver": 30, "07/white": 30,
+        "06/beige": 36, "06/blue": 30, "06/green": 36, "06/grey": 36, "06/pink": 36, "06/purple": 36, "06/white": 36,
+        "07/black": 36, "07/blue": 30, "07/grey": 36, "07/purple": 36, "07/silver": 36, "07/white": 36,
         "07GT/black": 36, "07GT/blue": 36, "07GT/grey": 36, "07GT/silver": 36, "07GT/white": 36,
-        "08/black": 36, "08/gold": 36, "08/green": 30, "08/grey": 30, "08/silver": 36, "08/white": 36,
-        "09/black": 36, "09/blue": 30, "09/green": 36, "09/purple": 36, "09/silver": 36, "09/white": 36,
+        "08/black": 36, "08/gold": 36, "08/green": 30, "08/grey": 36, "08/silver": 36, "08/white": 36,
+        "09/black": 36, "09/blue": 30, "09/green": 36, "09/grey": 36, "09/purple": 36, "09/silver": 36, "09/white": 36,
         "10/beige": 36, "10/black": 36, "10/blue": 36, "10/gold": 36, "10/purple": 36, "10/white": 36,
-        "20/beige": 36, "20/gold": 36, "20/purple": 36, "20/red": 36, "20/silver": 36,
-        "900/black": 30, "900/blue": 36, "900/grey": 36, "900/silver": 36, "900/white": 36,
+        "20/beige": 36, "20/gold": 36, "20/grey": 36, "20/pink": 36, "20/purple": 36, "20/red": 36, "20/silver": 36, "20/white": 36,
+        "900/black": 36, "900/blue": 36, "900/grey": 36, "900/silver": 36, "900/white": 36,
         "900L/black": 36, "900L/gold": 36, "900L/red": 36, "900L/white": 36
     ]
 
@@ -354,8 +356,8 @@ enum Vehicle360Data {
         if m.contains("900L") { return "900L" }
         if m.contains("900") { return "900" }
         if m.contains("07GT") { return "07GT" }
-        for n in ["10", "20", "01", "03", "06", "07", "08", "09"] {
-            if m.range(of: "(?<!\\d)\(n)(?!\\d)", options: .regularExpression) != nil { return n }
+        for (n, key) in [("10", "10"), ("20", "20"), ("02", "02hatch"), ("01", "01"), ("03", "03"), ("06", "06"), ("07", "07"), ("08", "08"), ("09", "09")] {
+            if m.range(of: "(?<!\\d)\(n)(?!\\d)", options: .regularExpression) != nil { return key }
         }
         return nil
     }
@@ -369,7 +371,7 @@ enum Vehicle360Data {
             let pairs: [(String, String)] = [
                 ("黑灰", "grey"), ("黑/灰", "grey"), ("黑绿", "green"), ("黑/绿", "green"),
                 ("黑红", "red"), ("黑/红", "red"), ("黑银", "silver"), ("黑/银", "silver"),
-                ("黑白", "white"), ("黑/白", "white"), ("黑橙", "gold"), ("黑/橙", "gold"),
+                ("黑白", "white"), ("黑/白", "white"), ("黑橙", "gold"), ("黑/橙", "gold"), ("橙黑", "gold"), ("橙/黑", "gold"),
                 ("黑粉", "pink"), ("黑/粉", "pink"), ("黑紫", "purple"), ("黑/紫", "purple"),
                 ("黑蓝", "blue"), ("黑/蓝", "blue")
             ]
@@ -392,8 +394,9 @@ enum Vehicle360Data {
 
     static func key(for vehicle: VehicleInfo) -> String? {
         guard let s = seriesKey(vehicle.model) else { return nil }
-        let c = colorKey(vehicle.colorName, vehicle.colorCode)
+        var c = colorKey(vehicle.colorName, vehicle.colorCode)
         if c.isEmpty { return nil }
+        if s == "02hatch" && c == "gold" { c = "orange" }
         let k = "\(s)/\(c)"
         return sets[k] != nil ? k : nil
     }

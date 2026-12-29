@@ -6,8 +6,9 @@ struct CaptchaWebView: UIViewRepresentable {
     let configJson: String
     let onClose: () -> Void
     let onReady: (String) -> Void
+    var onError: (String) -> Void = { _ in }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onClose: onClose, onReady: onReady) }
+    func makeCoordinator() -> Coordinator { Coordinator(onClose: onClose, onReady: onReady, onError: onError) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -16,6 +17,10 @@ struct CaptchaWebView: UIViewRepresentable {
         let jsonData = try? JSONSerialization.data(withJSONObject: [configJson], options: [])
         let arrLiteral = jsonData.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"{}\"]"
         let literal = String(arrLiteral.dropFirst().dropLast()) // "\"{...}\""
+        var apiHost = "captcha4.geely.com"
+        if let d = configJson.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let h = o["apiServerHost"] as? String, !h.isEmpty { apiHost = h }
         let shim = """
         window.LynkCaptchaBridge = {
           getConfig: function(){ return \(literal); },
@@ -23,19 +28,30 @@ struct CaptchaWebView: UIViewRepresentable {
           onCaptchaClose: function(v){ try{ window.webkit.messageHandlers.lynkCaptcha.postMessage('close'); }catch(e){} },
           onCaptchaReady: function(j){ try{ window.webkit.messageHandlers.lynkCaptcha.postMessage('ready:' + j); }catch(e){} }
         };
+        window.addEventListener('error', function(e){
+          try{ window.webkit.messageHandlers.lynkCaptcha.postMessage('err:' + (e && e.message ? e.message : '脚本错误')); }catch(x){}
+        }, true);
+        window.addEventListener('unhandledrejection', function(e){
+          try{ window.webkit.messageHandlers.lynkCaptcha.postMessage('err:' + (e && e.reason ? String(e.reason) : '异步错误')); }catch(x){}
+        });
         """
         ucc.addUserScript(WKUserScript(source: shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = ucc
+        cfg.defaultWebpagePreferences.allowsContentJavaScript = true
+        cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.scrollView.isScrollEnabled = false
         wv.navigationDelegate = context.coordinator
+        wv.uiDelegate = context.coordinator
         let url = Bundle.main.url(forResource: "geetest", withExtension: "html")
             ?? Bundle.main.url(forResource: "geetest", withExtension: "html", subdirectory: "Assets")
-        if let url = url {
-            wv.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        if let url = url, let html = try? String(contentsOf: url, encoding: .utf8) {
+            // 关键：用 https://<极验域名>/ 作为 baseURL，避免 file:// 页面加载 gt4.js 后被 WKWebView 的 CORS 拦截
+            let base = URL(string: "https://\(apiHost)/")
+            wv.loadHTMLString(html, baseURL: base)
         } else {
             wv.loadHTMLString("<html><body style='background:transparent;color:#fff'>未找到 geetest.html</body></html>", baseURL: nil)
         }
@@ -44,12 +60,14 @@ struct CaptchaWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         let onClose: () -> Void
         let onReady: (String) -> Void
-        init(onClose: @escaping () -> Void, onReady: @escaping (String) -> Void) {
+        let onError: (String) -> Void
+        init(onClose: @escaping () -> Void, onReady: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
             self.onClose = onClose
             self.onReady = onReady
+            self.onError = onError
         }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let s = message.body as? String else { return }
@@ -57,7 +75,15 @@ struct CaptchaWebView: UIViewRepresentable {
             else if s.hasPrefix("ready:") {
                 let json = String(s.dropFirst("ready:".count))
                 onReady(json)
+            } else if s.hasPrefix("err:") {
+                onError(String(s.dropFirst("err:".count)))
             }
+        }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            onError(error.localizedDescription)
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            onError(error.localizedDescription)
         }
     }
 }
@@ -67,6 +93,7 @@ struct CaptchaOverlay: View {
     let busy: Bool
     let onClose: () -> Void
     let onReady: (String) -> Void
+    var onError: (String) -> Void = { _ in }
 
     var body: some View {
         ZStack {
@@ -80,7 +107,7 @@ struct CaptchaOverlay: View {
                 .background(Color.white.opacity(0.95))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             } else {
-                CaptchaWebView(configJson: configJson, onClose: onClose, onReady: onReady)
+                CaptchaWebView(configJson: configJson, onClose: onClose, onReady: onReady, onError: onError)
                     .ignoresSafeArea()
             }
             VStack {
