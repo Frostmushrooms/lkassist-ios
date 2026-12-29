@@ -51,7 +51,13 @@ struct Car360View: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // 纯车模：不加背景、底板或阴影，透明车图直接浮在卡片上
+                // 冰川仪表主题：深色车模展示卡；其他主题保持纯透明车模
+                if AppTheme.isGlacier {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: AppTheme.isDark ? [Color(hex: 0x0D2644), Color(hex: 0x071422)] : [Color(hex: 0x12365F), Color(hex: 0x0C1E35)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
                 if let img = image {
                     Image(uiImage: img)
                         .resizable()
@@ -73,9 +79,9 @@ struct Car360View: View {
                         Button { showPicker = true } label: {
                             Text("换车模")
                                 .font(.system(size: 9.5, weight: .bold))
-                                .foregroundColor(AppColor.text2)
+                                .foregroundColor(AppTheme.isGlacier ? Color.white.opacity(0.9) : AppColor.text2)
                                 .padding(.horizontal, 9).padding(.vertical, 5)
-                                .background(AppColor.bg)
+                                .background(AppTheme.isGlacier ? Color.white.opacity(0.14) : AppColor.bg)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -84,9 +90,9 @@ struct Car360View: View {
                     Spacer()
                     Text(hintText)
                         .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(AppColor.sub)
+                        .foregroundColor(AppTheme.isGlacier ? Color.white.opacity(0.88) : AppColor.sub)
                         .padding(.horizontal, 9).padding(.vertical, 3)
-                        .background(AppColor.bg)
+                        .background(AppTheme.isGlacier ? Color.white.opacity(0.14) : AppColor.bg)
                         .clipShape(Capsule())
                 }
             }

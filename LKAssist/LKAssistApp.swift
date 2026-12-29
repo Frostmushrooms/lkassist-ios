@@ -5,8 +5,10 @@ struct LKAssistApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appearance_mode") private var appearanceMode = "system"
+    @AppStorage("ui_theme") private var uiTheme = "snow"
 
     private var preferredScheme: ColorScheme? {
+        if uiTheme == "ink" { return .dark }
         switch appearanceMode {
         case "light": return .light
         case "dark": return .dark
@@ -39,12 +41,14 @@ struct LKAssistApp: App {
 struct ThemeHost<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("appearance_mode") private var appearanceMode = "system"
+    @AppStorage("ui_theme") private var uiTheme = "snow"
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let dark = appearanceMode == "dark" || (appearanceMode == "system" && colorScheme == .dark)
+        let dark = uiTheme == "ink" || appearanceMode == "dark" || (appearanceMode == "system" && colorScheme == .dark)
+        AppTheme.style = uiTheme
         AppTheme.isDark = dark
         return content()
-            .id("\(appearanceMode)-\(dark)")
+            .id("\(uiTheme)-\(appearanceMode)-\(dark)")
     }
 }

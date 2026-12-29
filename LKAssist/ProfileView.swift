@@ -9,6 +9,7 @@ struct ProfileView: View {
     @State private var showExport = false
     @State private var showAppearance = false
     @AppStorage("appearance_mode") private var appearanceMode = "system"
+    @AppStorage("ui_theme") private var uiTheme = "snow"
 
     var body: some View {
         ScrollView {
@@ -143,7 +144,7 @@ struct ProfileView: View {
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "circle.lefthalf.filled", tint: AppColor.orange, bg: AppColor.orangeBg,
-                                        title: "显示模式", subtitle: appearanceMode == "dark" ? "深色模式" : (appearanceMode == "light" ? "浅色模式" : "跟随系统")) {
+                                        title: "外观与主题", subtitle: themeName + " · " + (uiTheme == "ink" ? "固定深色" : (appearanceMode == "dark" ? "深色模式" : (appearanceMode == "light" ? "浅色模式" : "跟随系统")))) {
                                 showAppearance = true
                             }
                             Divider().padding(.leading, 58)
@@ -190,6 +191,14 @@ struct ProfileView: View {
             Button("退出登录", role: .destructive) { model.logout() }
         } message: {
             Text("退出后将清除本机保存的登录凭据与密码，并回到游客体验模式。")
+        }
+    }
+
+    private var themeName: String {
+        switch uiTheme {
+        case "ink": return "墨夜"
+        case "glacier": return "冰川仪表"
+        default: return "雪境"
         }
     }
 

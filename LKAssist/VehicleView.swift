@@ -198,12 +198,21 @@ struct VehicleView: View {
     }
 
     private func actionButton(_ icon: String, _ title: String, primary: Bool = false, warn: Bool = false, busy: Bool = false, action: @escaping () -> Void) -> some View {
-        let circleBg: Color = primary ? AppColor.brand : (warn ? AppColor.orangeBg : AppColor.brandSoft)
-        let fg: Color = primary ? Color.white : (warn ? AppColor.orange : AppColor.brand)
+        let ink = AppTheme.isInk
+        let snow = AppTheme.style == "snow"
+        let circleBg: Color = warn ? AppColor.orangeBg : (primary ? AppColor.brand : (ink ? AppColor.bg : (snow ? AppColor.card : AppColor.brandSoft)))
+        let fg: Color = (primary || warn) ? (primary ? Color.white : AppColor.orange) : AppColor.brand
         return Button(action: action) {
             VStack(spacing: 5) {
                 ZStack {
-                    Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : circleBg).frame(width: 44, height: 44)
+                    if ink {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(busy ? (primary ? AppColor.brand : AppColor.bg) : circleBg)
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColor.border, lineWidth: primary ? 0 : 1))
+                            .frame(width: 42, height: 42)
+                    } else {
+                        Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : circleBg).frame(width: 44, height: 44)
+                    }
                     if busy {
                         ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? Color.white : AppColor.brand)).scaleEffect(0.8)
                     } else {
@@ -214,6 +223,10 @@ struct VehicleView: View {
                     .foregroundColor(primary ? AppColor.ink : (warn ? AppColor.orange : AppColor.text2)).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
+            .padding(.vertical, ink ? 7 : 0)
+            .background(ink ? AppColor.card : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(ink ? RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppColor.border, lineWidth: 1) : nil)
         }
     }
 

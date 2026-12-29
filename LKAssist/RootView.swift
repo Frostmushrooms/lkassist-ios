@@ -21,7 +21,7 @@ struct RootView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.bottom, 62)
+                        .padding(.bottom, 78)
 
                         tabBar
 
@@ -68,35 +68,40 @@ struct RootView: View {
             } label: {
                 VStack(spacing: 2) {
                     ZStack {
-                        Circle().fill(LinearGradient(colors: [Color(hex: 0x0A70B0), Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 46, height: 46)
+                        Circle().fill(LinearGradient(colors: [AppColor.brand, Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 42, height: 42)
                             .shadow(color: AppColor.brand.opacity(0.3), radius: 6, x: 0, y: 3)
-                        Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
                     }
-                    .offset(y: -8)
-                    Text("签到").font(.system(size: 10, weight: .semibold)).foregroundColor(model.selectedTab == 2 ? AppColor.brand : AppColor.sub)
-                        .offset(y: -6)
+                    Text("签到").font(.system(size: 9.5, weight: .semibold)).foregroundColor(model.selectedTab == 2 ? AppColor.brand : AppColor.sub)
                 }
                 .frame(maxWidth: .infinity)
             }
             tabButton(3, "服务", "wrench.and.screwdriver.fill")
             tabButton(4, "我的", "person.fill")
         }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .background(AppColor.card.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
+        .padding(.horizontal, 6)
+        .frame(height: 62)
+        .background(AppColor.card)
+        .clipShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 31, style: .continuous).stroke(AppColor.border.opacity(0.85), lineWidth: 1))
+        .shadow(color: Color.black.opacity(AppTheme.isDark ? 0.38 : 0.12), radius: 16, x: 0, y: 8)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
     }
 
     private func tabButton(_ index: Int, _ title: String, _ icon: String) -> some View {
         Button {
             model.selectedTab = index
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 19))
-                Text(title).font(.system(size: 10, weight: .semibold))
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 18))
+                Text(title).font(.system(size: 9.5, weight: .semibold))
             }
             .foregroundColor(model.selectedTab == index ? AppColor.brand : AppColor.sub)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity).frame(height: 47)
+            .background(model.selectedTab == index ? AppColor.brandSoft.opacity(0.85) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 }
