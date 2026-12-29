@@ -374,7 +374,7 @@ struct Vehicle360PickerSheet: View {
                             let exists = Vehicle360Data.sets[baseKey] != nil || (classic && Vehicle360Catalog.oldSets.contains(baseKey))
                             let oldHas = Vehicle360Catalog.oldSets.contains(baseKey)
                             Button { onSelect(fullKey) } label: {
-                                Text(Vehicle360Catalog.colorLabel(c) + (! (Vehicle360Data.sets[baseKey] != nil) ? " · 缺" : (classic && !oldHas ? " · 新版" : "")))
+                                Text(Vehicle360Catalog.colorLabel(c) + (Vehicle360Data.sets[baseKey] == nil ? " · 缺" : (classic && !oldHas ? " · 新版" : "")))
                                     .font(.system(size: 10, weight: active ? .heavy : .semibold))
                                     .foregroundColor(active ? AppColor.brand : (exists ? AppColor.text2 : AppColor.sub))
                                     .frame(maxWidth: .infinity).frame(height: 34)
