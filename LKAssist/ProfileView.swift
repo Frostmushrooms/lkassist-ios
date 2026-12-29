@@ -7,6 +7,8 @@ struct ProfileView: View {
     @State private var showLogoutConfirm = false
     @State private var showVin = false
     @State private var showExport = false
+    @State private var showAppearance = false
+    @AppStorage("appearance_mode") private var appearanceMode = "system"
 
     var body: some View {
         ScrollView {
@@ -140,6 +142,11 @@ struct ProfileView: View {
                                 model.toast("已复制 QQ 群号：1121650239")
                             }
                             Divider().padding(.leading, 58)
+                            MenuListRow(icon: "circle.lefthalf.filled", tint: AppColor.orange, bg: AppColor.orangeBg,
+                                        title: "显示模式", subtitle: appearanceMode == "dark" ? "深色模式" : (appearanceMode == "light" ? "浅色模式" : "跟随系统")) {
+                                showAppearance = true
+                            }
+                            Divider().padding(.leading, 58)
                             MenuListRow(icon: "square.and.arrow.up", tint: AppColor.blue, bg: AppColor.blueBg,
                                         title: "导出我的数据", subtitle: "导出手动保养计划/履历与油耗记录") {
                                 showExport = true
@@ -177,6 +184,7 @@ struct ProfileView: View {
         .sheet(isPresented: $showAbout) { AboutView() }
         .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
         .sheet(isPresented: $showExport) { ActivitySheet(items: [DataExport.buildText()]) }
+        .sheet(isPresented: $showAppearance) { AppearanceModeSheet() }
         .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
             Button("取消", role: .cancel) {}
             Button("退出登录", role: .destructive) { model.logout() }

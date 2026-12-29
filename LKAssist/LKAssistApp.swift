@@ -4,12 +4,21 @@ import SwiftUI
 struct LKAssistApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("appearance_mode") private var appearanceMode = "system"
+
+    private var preferredScheme: ColorScheme? {
+        switch appearanceMode {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(preferredScheme)
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {
                         Task {

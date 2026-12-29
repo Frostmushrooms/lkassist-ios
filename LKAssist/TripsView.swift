@@ -584,38 +584,57 @@ struct TripMapView: View {
 
 // MARK: - Trip list / detail UI
 
+private func shortTripPlace(_ raw: String) -> String {
+    var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.isEmpty { return "" }
+    s = s.replacingOccurrences(of: #"[（(][^）)]*[）)]"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    s = s.replacingOccurrences(of: #"^[^省市]{2,8}(省|自治区)"#, with: "", options: .regularExpression)
+    for _ in 0..<2 { s = s.replacingOccurrences(of: #"^[^市]{2,10}市"#, with: "", options: .regularExpression) }
+    s = s.replacingOccurrences(of: #"^[^区县]{2,10}(区|县)"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    if s.isEmpty { s = raw }
+    return s.count > 12 ? String(s.prefix(11)) + "…" : s
+}
+
 struct TripRowView: View {
     let item: TripItem
     var showDivider: Bool = true
     var onTap: (() -> Void)? = nil
+    private var shortRoute: String {
+        if !item.startAddress.isEmpty || !item.endAddress.isEmpty {
+            let a = shortTripPlace(item.startAddress)
+            let b = shortTripPlace(item.endAddress)
+            return "\(a.isEmpty ? "起点" : a) → \(b.isEmpty ? "终点" : b)"
+        }
+        if item.startLat != nil, item.endLat != nil { return "起点 → 终点" }
+        return ""
+    }
+    private var shortStats: String {
+        item.subtitle.replacingOccurrences(of: #"\s*·\s*均速.*$"#, with: "", options: .regularExpression)
+    }
     var body: some View {
         VStack(spacing: 0) {
             Button(action: { onTap?() }) {
-                HStack(alignment: .center, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .center, spacing: 6) {
                         Text(item.title).font(.system(size: 12, weight: .heavy)).foregroundColor(AppColor.ink)
-                        if !item.startAddress.isEmpty || !item.endAddress.isEmpty {
-                            Text("\(item.startAddress.isEmpty ? "起点" : item.startAddress) → \(item.endAddress.isEmpty ? "终点" : item.endAddress)")
-                                .font(.system(size: 10, weight: .semibold)).foregroundColor(AppColor.text2)
-                                .lineLimit(2).multilineTextAlignment(.leading)
-                        } else if let sl = item.startLat, let el = item.endLat {
-                            Text(String(format: "起点 %.3f,%.3f → 终点 %.3f,%.3f", sl, item.startLng ?? 0, el, item.endLng ?? 0))
-                                .font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !item.meta.isEmpty {
+                            Text(item.meta).font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.text2)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 8))
+                                .lineLimit(1)
                         }
-                        Text(item.subtitle).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                        if onTap != nil {
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.sub)
+                        }
                     }
-                    Spacer(minLength: 4)
-                    if !item.meta.isEmpty {
-                        Text(item.meta).font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.text2)
-                            .padding(.horizontal, 7).padding(.vertical, 4)
-                            .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 8))
+                    if !shortRoute.isEmpty {
+                        Text(shortRoute).font(.system(size: 10.5, weight: .semibold)).foregroundColor(AppColor.text2)
                             .lineLimit(1)
                     }
-                    if onTap != nil {
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.sub)
-                    }
+                    Text(shortStats).font(.system(size: 10)).foregroundColor(AppColor.sub).lineLimit(1)
                 }
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())

@@ -1,29 +1,39 @@
 import SwiftUI
+import UIKit
 
 enum AppColor {
-    static let bg = Color(hex: 0xF1F6FA)
-    static let card = Color.white
-    static let ink = Color(hex: 0x10253A)
-    static let text2 = Color(hex: 0x40566A)
-    static let sub = Color(hex: 0x566B7B)
-    static let hint = Color(hex: 0x5B7080)
-    static let line = Color(hex: 0xE8F0F6)
-    static let border = Color(hex: 0xD9E6EF)
-    static let green = Color(hex: 0x00805A)
-    static let greenInk = Color(hex: 0x006B4B)
-    static let greenBg = Color(hex: 0xE7F5EE)
-    static let red = Color(hex: 0xC43A3A)
-    static let redInk = Color(hex: 0xA92F2F)
-    static let redBg = Color(hex: 0xFCEDEC)
-    static let orange = Color(hex: 0xA55F00)
-    static let orangeBg = Color(hex: 0xFFF2E1)
-    static let blue = Color(hex: 0x2D6DB8)
-    static let blueBg = Color(hex: 0xE8F1FC)
-    static let brand = Color(hex: 0x0A70B0)
-    static let brandSoft = Color(hex: 0xE3F1FA)
-    static let track = Color(hex: 0xE3EBF2)
-    static let slate = Color(hex: 0x4B5A61)
-    static let slateBg = Color(hex: 0xEDF2F4)
+    private static func dynamic(_ light: UInt, _ dark: UInt) -> Color {
+        Color(UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+                           green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+                           blue: CGFloat(hex & 0xFF) / 255.0,
+                           alpha: 1.0)
+        })
+    }
+    static let bg = dynamic(0xF1F6FA, 0x0E151D)
+    static let card = dynamic(0xFFFFFF, 0x16212B)
+    static let ink = dynamic(0x10253A, 0xE8F1F8)
+    static let text2 = dynamic(0x40566A, 0xC2D0DB)
+    static let sub = dynamic(0x566B7B, 0x93A6B6)
+    static let hint = dynamic(0x5B7080, 0x8A9DAE)
+    static let line = dynamic(0xE8F0F6, 0x243342)
+    static let border = dynamic(0xD9E6EF, 0x2A3B4B)
+    static let green = dynamic(0x00805A, 0x2BBF8A)
+    static let greenInk = dynamic(0x006B4B, 0x4CD6A4)
+    static let greenBg = dynamic(0xE7F5EE, 0x123328)
+    static let red = dynamic(0xC43A3A, 0xE06767)
+    static let redInk = dynamic(0xA92F2F, 0xFF8A8A)
+    static let redBg = dynamic(0xFCEDEC, 0x3A1C20)
+    static let orange = dynamic(0xA55F00, 0xFFB25B)
+    static let orangeBg = dynamic(0xFFF2E1, 0x3A2A15)
+    static let blue = dynamic(0x2D6DB8, 0x6DB7FF)
+    static let blueBg = dynamic(0xE8F1FC, 0x152B42)
+    static let brand = dynamic(0x0A70B0, 0x4FA8E0)
+    static let brandSoft = dynamic(0xE3F1FA, 0x16324A)
+    static let track = dynamic(0xE3EBF2, 0x223140)
+    static let slate = dynamic(0x4B5A61, 0xAAB8C2)
+    static let slateBg = dynamic(0xEDF2F4, 0x1E2A34)
 }
 
 extension Color {
@@ -143,5 +153,64 @@ struct ToastView: View {
             .background(error ? AppColor.red.opacity(0.95) : Color(hex: 0x20364A).opacity(0.95))
             .clipShape(Capsule())
             .shadow(color: Color.black.opacity(0.15), radius: 8, x: 0, y: 3)
+    }
+}
+
+
+struct AppearanceModeSheet: View {
+    @Environment(\.presentationMode) var presentationMode
+    @AppStorage("appearance_mode") private var mode = "system"
+    private let options: [(String, String, String, String)] = [
+        ("system", "跟随系统", "随手机系统自动切换日夜间", "circle.lefthalf.filled"),
+        ("light", "浅色模式", "始终使用浅色界面", "sun.max.fill"),
+        ("dark", "深色模式", "始终使用深色界面", "moon.fill")
+    ]
+    var body: some View {
+        ZStack {
+            AppColor.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("显示模式").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text("支持跟随系统，也可以手动固定浅色或深色").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                        }
+                        Spacer()
+                        Button { presentationMode.wrappedValue.dismiss() } label: {
+                            Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.ink)
+                                .frame(width: 34, height: 34).background(AppColor.card).clipShape(Circle())
+                                .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
+                        }
+                    }
+                    .padding(.top, 14)
+                    AppCard(padding: 4, radius: 18) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(options.enumerated()), id: \.offset) { idx, opt in
+                                Button {
+                                    mode = opt.0
+                                } label: {
+                                    HStack(spacing: 11) {
+                                        IconTile(systemName: opt.3, tint: mode == opt.0 ? AppColor.brand : AppColor.sub, bg: mode == opt.0 ? AppColor.brandSoft : AppColor.bg, size: 36)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(opt.1).font(.system(size: 13.5, weight: .heavy)).foregroundColor(AppColor.ink)
+                                            Text(opt.2).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                                        }
+                                        Spacer()
+                                        if mode == opt.0 {
+                                            Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundColor(AppColor.brand)
+                                        }
+                                    }
+                                    .padding(.horizontal, 12).padding(.vertical, 11)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                                if idx < options.count - 1 { Divider().padding(.leading, 59) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
     }
 }
