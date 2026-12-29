@@ -36,7 +36,7 @@ struct SignView: View {
                             .background(AppColor.brand).clipShape(Capsule())
                     }
                     .padding(.horizontal, 11).padding(.vertical, 9)
-                    .background(Color(hex: 0xEAF4FC)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 16).padding(.bottom, 8)
                 }
 

@@ -267,7 +267,7 @@ struct FuelLogView: View {
             HStack {
                 Button { presentationMode.wrappedValue.dismiss() } label: {
                     Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.ink)
-                        .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                        .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                         .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                 }
                 Spacer()
@@ -313,7 +313,7 @@ struct FuelLogView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .background(Color.white)
+        .background(AppColor.card)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppColor.line, lineWidth: 1))
         .padding(.horizontal, 16)
@@ -408,7 +408,7 @@ struct FuelLogView: View {
                 .font(.system(size: 11, weight: .heavy))
                 .foregroundColor(filter == idx ? .white : AppColor.text2)
                 .padding(.horizontal, 13).padding(.vertical, 7)
-                .background(filter == idx ? AppColor.brand : Color.white)
+                .background(filter == idx ? AppColor.brand : AppColor.card)
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(filter == idx ? Color.clear : AppColor.border, lineWidth: 1))
         }
@@ -511,7 +511,7 @@ struct FuelLogFormView: View {
                 HStack {
                     Button { presentationMode.wrappedValue.dismiss() } label: {
                         Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(AppColor.ink)
-                            .frame(width: 36, height: 36).background(Color.white).clipShape(Circle())
+                            .frame(width: 36, height: 36).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     Spacer()
@@ -588,7 +588,7 @@ struct FuelLogFormView: View {
                 }
                 PrimaryButton(title: "保存记录", action: save)
                     .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
-                    .background(Color.white.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
+                    .background(AppColor.card.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
             }
         }
         .onAppear {

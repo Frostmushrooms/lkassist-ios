@@ -14,7 +14,7 @@ struct StatusView: View {
                     Spacer()
                     Button { Task { await model.refreshCloud(loud: true, full: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.brand)
-                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     .disabled(model.syncing)
@@ -32,7 +32,7 @@ struct StatusView: View {
                             .background(AppColor.brand).clipShape(Capsule())
                     }
                     .padding(.horizontal, 11).padding(.vertical, 9)
-                    .background(Color(hex: 0xEAF4FC)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 16).padding(.bottom, 8)
                 }
 
@@ -66,7 +66,7 @@ struct StatusView: View {
                         Text(v.plate.isEmpty ? "未绑定车牌" : v.plate)
                             .font(.system(size: 10, weight: .heavy)).foregroundColor(AppColor.ink)
                             .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
+                            .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 7))
                         Button { showVin = true } label: {
                             HStack(spacing: 2) {
                                 Text("VIN \(maskVin(v.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
@@ -275,7 +275,7 @@ private struct EngineBayCell: View {
         VStack(spacing: 3) {
             ZStack(alignment: .bottom) {
                 ZStack {
-                    Circle().fill(Color(hex: 0xF1F4F7)).frame(width: 44, height: 44)
+                    Circle().fill(AppColor.bg).frame(width: 44, height: 44)
                     Image(systemName: item.icon).font(.system(size: 18, weight: .semibold)).foregroundColor(AppColor.text2)
                 }
                 ZStack {

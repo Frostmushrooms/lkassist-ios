@@ -45,7 +45,7 @@ struct ProfileView: View {
                             }
                             HStack(spacing: 8) {
                                 Text(model.vehicle.model).font(.system(size: 11, weight: .heavy)).foregroundColor(AppColor.ink)
-                                    .padding(.horizontal, 8).padding(.vertical, 4).background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .padding(.horizontal, 8).padding(.vertical, 4).background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 7))
                                 Text(model.vehicle.plate.isEmpty ? "未绑定车牌" : model.vehicle.plate)
                                     .font(.system(size: 11, weight: .semibold)).foregroundColor(AppColor.text2)
                                 Spacer()

@@ -212,13 +212,13 @@ struct OfficialWebPage: View {
             HStack(spacing: 10) {
                 Button(action: { presentationMode.wrappedValue.dismiss() }) {
                     Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).foregroundColor(AppColor.brand)
-                        .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                        .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                         .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                 }
                 Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.ink)
                 Spacer()
             }
-            .padding(.horizontal, 14).padding(.vertical, 8).background(Color.white)
+            .padding(.horizontal, 14).padding(.vertical, 8).background(AppColor.card)
             Divider()
             OfficialWebView(urlString: urlString).background(AppColor.bg)
         }

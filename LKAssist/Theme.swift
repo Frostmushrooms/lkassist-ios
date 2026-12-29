@@ -1,39 +1,38 @@
 import SwiftUI
 import UIKit
 
+enum AppTheme {
+    static var isDark: Bool = false
+}
+
 enum AppColor {
-    private static func dynamic(_ light: UInt, _ dark: UInt) -> Color {
-        Color(UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255.0,
-                           green: CGFloat((hex >> 8) & 0xFF) / 255.0,
-                           blue: CGFloat(hex & 0xFF) / 255.0,
-                           alpha: 1.0)
-        })
+    private static func pick(_ light: UInt, _ dark: UInt) -> Color {
+        Color(hex: AppTheme.isDark ? dark : light)
     }
-    static let bg = dynamic(0xF1F6FA, 0x0E151D)
-    static let card = dynamic(0xFFFFFF, 0x16212B)
-    static let ink = dynamic(0x10253A, 0xE8F1F8)
-    static let text2 = dynamic(0x40566A, 0xC2D0DB)
-    static let sub = dynamic(0x566B7B, 0x93A6B6)
-    static let hint = dynamic(0x5B7080, 0x8A9DAE)
-    static let line = dynamic(0xE8F0F6, 0x243342)
-    static let border = dynamic(0xD9E6EF, 0x2A3B4B)
-    static let green = dynamic(0x00805A, 0x2BBF8A)
-    static let greenInk = dynamic(0x006B4B, 0x4CD6A4)
-    static let greenBg = dynamic(0xE7F5EE, 0x123328)
-    static let red = dynamic(0xC43A3A, 0xE06767)
-    static let redInk = dynamic(0xA92F2F, 0xFF8A8A)
-    static let redBg = dynamic(0xFCEDEC, 0x3A1C20)
-    static let orange = dynamic(0xA55F00, 0xFFB25B)
-    static let orangeBg = dynamic(0xFFF2E1, 0x3A2A15)
-    static let blue = dynamic(0x2D6DB8, 0x6DB7FF)
-    static let blueBg = dynamic(0xE8F1FC, 0x152B42)
-    static let brand = dynamic(0x0A70B0, 0x4FA8E0)
-    static let brandSoft = dynamic(0xE3F1FA, 0x16324A)
-    static let track = dynamic(0xE3EBF2, 0x223140)
-    static let slate = dynamic(0x4B5A61, 0xAAB8C2)
-    static let slateBg = dynamic(0xEDF2F4, 0x1E2A34)
+    static var bg: Color { pick(0xF1F6FA, 0x000000) }
+    static var card: Color { pick(0xFFFFFF, 0x141414) }
+    static var ink: Color { pick(0x10253A, 0xFFFFFF) }
+    static var text2: Color { pick(0x40566A, 0xE8E8E8) }
+    static var sub: Color { pick(0x566B7B, 0xA8A8A8) }
+    static var hint: Color { pick(0x5B7080, 0x8F8F8F) }
+    static var line: Color { pick(0xE8F0F6, 0x262626) }
+    static var border: Color { pick(0xD9E6EF, 0x333333) }
+    static var green: Color { pick(0x00805A, 0x34D399) }
+    static var greenInk: Color { pick(0x006B4B, 0x5EE6B0) }
+    static var greenBg: Color { pick(0xE7F5EE, 0x0E2E22) }
+    static var red: Color { pick(0xC43A3A, 0xFF6B6B) }
+    static var redInk: Color { pick(0xA92F2F, 0xFF8A8A) }
+    static var redBg: Color { pick(0xFCEDEC, 0x3A1717) }
+    static var orange: Color { pick(0xA55F00, 0xFFB25B) }
+    static var orangeBg: Color { pick(0xFFF2E1, 0x33240F) }
+    static var blue: Color { pick(0x2D6DB8, 0x6DB7FF) }
+    static var blueBg: Color { pick(0xE8F1FC, 0x10263D) }
+    static var brand: Color { pick(0x0A70B0, 0x4FA8E0) }
+    static var brandSoft: Color { pick(0xE3F1FA, 0x162B3D) }
+    static var track: Color { pick(0xE3EBF2, 0x222222) }
+    static var slate: Color { pick(0x4B5A61, 0xB8B8B8) }
+    static var slateBg: Color { pick(0xEDF2F4, 0x1E1E1E) }
+    static var mapBg: Color { pick(0xEAF2F8, 0x101010) }
 }
 
 extension Color {

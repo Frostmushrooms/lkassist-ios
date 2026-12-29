@@ -88,7 +88,7 @@ struct VehicleView: View {
             Spacer()
             Button { Task { await model.refreshCloud(loud: true, full: true) } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold))
-                    .foregroundColor(AppColor.brand).frame(width: 38, height: 38).background(Color.white)
+                    .foregroundColor(AppColor.brand).frame(width: 38, height: 38).background(AppColor.card)
                     .clipShape(Circle()).overlay(Circle().stroke(AppColor.border, lineWidth: 1))
             }
             .disabled(model.syncing)
@@ -115,7 +115,7 @@ struct VehicleView: View {
                 .background(AppColor.brand).clipShape(Capsule())
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
-        .background(Color(hex: 0xEAF4FC))
+        .background(AppColor.brandSoft)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppColor.border, lineWidth: 1))
     }
@@ -160,7 +160,7 @@ struct VehicleView: View {
                 Text(model.vehicle.plate.isEmpty ? "未绑定车牌" : model.vehicle.plate)
                     .font(.system(size: 10, weight: .heavy)).foregroundColor(AppColor.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color(hex: 0xF2F8FC)).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 7))
                 Button { showVin = true } label: {
                     HStack(spacing: 2) {
                         Text("VIN \(maskVin(model.vehicle.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)

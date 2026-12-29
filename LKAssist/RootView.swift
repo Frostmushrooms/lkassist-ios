@@ -84,7 +84,7 @@ struct RootView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 4)
-        .background(Color.white.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
+        .background(AppColor.card.shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2))
     }
 
     private func tabButton(_ index: Int, _ title: String, _ icon: String) -> some View {
@@ -150,7 +150,7 @@ struct DisclaimerView: View {
                         }
                     }
                     .padding(.horizontal, 14)
-                    .background(Color.white)
+                    .background(AppColor.card)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(AppColor.line, lineWidth: 1))
 

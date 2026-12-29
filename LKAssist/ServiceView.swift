@@ -32,7 +32,7 @@ struct ServiceView: View {
                     PageTitleBlock(kicker: "SERVICE", title: "用车服务", subtitle: "保养与用车服务 · 官方数据与原生模板")
                     Button { refresh() } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.brand)
-                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     .disabled(model.syncing)
@@ -51,7 +51,7 @@ struct ServiceView: View {
                             .background(AppColor.brand).clipShape(Capsule())
                     }
                     .padding(.horizontal, 11).padding(.vertical, 9)
-                    .background(Color(hex: 0xEAF4FC)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 16).padding(.bottom, 8)
                 }
 
@@ -93,7 +93,7 @@ struct ServiceView: View {
                             .font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineSpacing(4)
                     }
                     .padding(11)
-                    .background(Color(hex: 0xF4F9FD)).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 14))
                     .padding(.top, 4)
                     Spacer().frame(height: 20)
                 }
@@ -202,7 +202,7 @@ struct ServiceView: View {
         else if (remainKm ?? 99999) <= 1000 || (remainDays ?? 99999) <= 30 { dueText = "即将到期" }
         else { dueText = "保养状态良好" }
         let dueColor: Color = dueText == "已超期" ? AppColor.redInk : dueText == "即将到期" ? AppColor.orange : dueText == "保养状态良好" ? AppColor.greenInk : AppColor.sub
-        let dueBg: Color = dueText == "已超期" ? AppColor.redBg : dueText == "即将到期" ? AppColor.orangeBg : dueText == "保养状态良好" ? AppColor.greenBg : Color(hex: 0xEDF2F4)
+        let dueBg: Color = dueText == "已超期" ? AppColor.redBg : dueText == "即将到期" ? AppColor.orangeBg : dueText == "保养状态良好" ? AppColor.greenBg : AppColor.slateBg
 
         return VStack(alignment: .leading, spacing: 0) {
             SectionHeaderBar(title: "保养概览", hint: "官方保养计划")

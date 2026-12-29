@@ -405,7 +405,7 @@ struct TripMapCanvas: View {
                 }
                 Canvas { ctx, size in
                     if image == nil {
-                        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0xEAF2F8)))
+                        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppColor.mapBg))
                         for i in 1...5 {
                             let x = size.width * CGFloat(i) / 6
                             var p = Path()
@@ -444,7 +444,7 @@ struct TripMapCanvas: View {
                         Text("正在获取轨迹…").font(.system(size: 11)).foregroundColor(AppColor.text2)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Color.white.opacity(0.9)).clipShape(Capsule())
+                    .background(AppColor.card.opacity(0.92)).clipShape(Capsule())
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -522,7 +522,7 @@ struct ZoomableTripMap: View {
                         Text(scale > 1.01 ? String(format: "%.1f× · 拖动查看", scale) : "双指/按钮放大 · 拖动查看")
                             .font(.system(size: 9)).foregroundColor(AppColor.text2)
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color.white.opacity(0.7)).clipShape(RoundedRectangle(cornerRadius: 5))
+                            .background(AppColor.card.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 5))
                         Spacer()
                         Text("高德地图").font(.system(size: 8)).foregroundColor(Color(hex: 0x40566A).opacity(0.7))
                     }
@@ -536,7 +536,7 @@ struct ZoomableTripMap: View {
         Button(action: action) {
             Text(title).font(.system(size: 11, weight: .bold)).foregroundColor(AppColor.text2)
                 .padding(.horizontal, 9).padding(.vertical, 6)
-                .background(Color.white.opacity(0.9)).clipShape(RoundedRectangle(cornerRadius: 8))
+                .background(AppColor.card.opacity(0.92)).clipShape(RoundedRectangle(cornerRadius: 8))
         }
     }
 }
@@ -553,7 +553,7 @@ struct TripMapView: View {
             ZoomableTripMap(trip: trip, image: image, vp: vp, allowFullscreen: true, onFullscreen: { showFull = true })
         }
         .aspectRatio(750.0 / 440.0, contentMode: .fit)
-        .background(Color(hex: 0xEAF2F8))
+        .background(AppColor.mapBg)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .task(id: taskKey) {
             let v = TripMapCalc.viewport(points: trip.points)

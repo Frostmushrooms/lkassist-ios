@@ -16,7 +16,9 @@ struct LKAssistApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            ThemeHost {
+                RootView()
+            }
                 .environmentObject(model)
                 .preferredColorScheme(preferredScheme)
                 .onChange(of: scenePhase) { phase in
@@ -30,5 +32,19 @@ struct LKAssistApp: App {
                     }
                 }
         }
+    }
+}
+
+
+struct ThemeHost<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("appearance_mode") private var appearanceMode = "system"
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let dark = appearanceMode == "dark" || (appearanceMode == "system" && colorScheme == .dark)
+        AppTheme.isDark = dark
+        return content()
+            .id("\(appearanceMode)-\(dark)")
     }
 }

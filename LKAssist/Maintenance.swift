@@ -423,7 +423,7 @@ struct MaintenanceListView: View {
                 HStack(spacing: 12) {
                     Button { presentationMode.wrappedValue.dismiss() } label: {
                         Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.ink)
-                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -433,12 +433,12 @@ struct MaintenanceListView: View {
                     Spacer()
                     Button { showManualAdd = true } label: {
                         Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.brand)
-                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     Button { Task { await load(reset: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.brand)
-                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     .disabled(loading)
@@ -452,7 +452,7 @@ struct MaintenanceListView: View {
                                 Text(title).font(.system(size: 11.5, weight: .heavy))
                                     .foregroundColor(filter == idx ? .white : AppColor.text2)
                                     .padding(.horizontal, 14).padding(.vertical, 7)
-                                    .background(filter == idx ? AppColor.brand : Color.white)
+                                    .background(filter == idx ? AppColor.brand : AppColor.card)
                                     .clipShape(Capsule())
                                     .overlay(Capsule().stroke(filter == idx ? Color.clear : AppColor.border, lineWidth: 1))
                             }
@@ -475,7 +475,7 @@ struct MaintenanceListView: View {
                                     .padding(.horizontal, 18).padding(.vertical, 9).background(AppColor.brand).clipShape(Capsule())
                             }
                             .padding(24).frame(maxWidth: .infinity)
-                            .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 20))
+                            .background(AppColor.card).clipShape(RoundedRectangle(cornerRadius: 20))
                             .padding(.horizontal, 16).padding(.top, 24)
                         } else if allRecords.isEmpty {
                             VStack(spacing: 8) {
@@ -484,7 +484,7 @@ struct MaintenanceListView: View {
                                 Text("同步到维保记录后会显示在这里").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
                             }
                             .padding(24).frame(maxWidth: .infinity)
-                            .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 20))
+                            .background(AppColor.card).clipShape(RoundedRectangle(cornerRadius: 20))
                             .padding(.horizontal, 16).padding(.top, 24)
                         } else if filtered.isEmpty {
                             Text("这个筛选下没有记录").font(.system(size: 12)).foregroundColor(AppColor.sub).padding(.top, 30)
@@ -509,7 +509,7 @@ struct MaintenanceListView: View {
                                         Text(loadingMore ? "加载中…" : "加载更多").font(.system(size: 12, weight: .heavy))
                                     }
                                     .foregroundColor(AppColor.brand).frame(maxWidth: .infinity).frame(height: 42)
-                                    .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 14))
+                                    .background(AppColor.card).clipShape(RoundedRectangle(cornerRadius: 14))
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppColor.border, lineWidth: 1))
                                 }
                                 .disabled(loadingMore)
@@ -741,7 +741,7 @@ struct MaintenanceDetailView: View {
                     Spacer()
                     Button { presentationMode.wrappedValue.dismiss() } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(AppColor.ink)
-                            .frame(width: 34, height: 34).background(Color.white).clipShape(Circle())
+                            .frame(width: 34, height: 34).background(AppColor.card).clipShape(Circle())
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                 }
@@ -759,7 +759,7 @@ struct MaintenanceDetailView: View {
                                     .padding(.horizontal, 18).padding(.vertical, 9).background(AppColor.brand).clipShape(Capsule())
                             }
                             .padding(24).frame(maxWidth: .infinity)
-                            .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 20))
+                            .background(AppColor.card).clipShape(RoundedRectangle(cornerRadius: 20))
                         } else if let d = detail {
                             detailBody(d)
                         }

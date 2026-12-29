@@ -31,7 +31,7 @@ struct LoginView: View {
                     HStack(spacing: 10) {
                         Button(action: { model.showLogin = false }) {
                             Image(systemName: "chevron.left").font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.brand)
-                                .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                                .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                                 .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                         }
                         Text("登录").font(.system(size: 14, weight: .bold)).foregroundColor(AppColor.text2)
@@ -62,7 +62,7 @@ struct LoginView: View {
                         modeButton("code", "验证码登录")
                     }
                     .padding(4)
-                    .background(Color(hex: 0xE7EDF4))
+                    .background(AppColor.bg)
                     .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                     Spacer().frame(height: 12)
 
@@ -83,9 +83,9 @@ struct LoginView: View {
                             .font(.system(size: 15, weight: .medium))
                         }
                         .padding(.horizontal, 13).frame(height: 50)
-                        .background(Color(hex: 0xF4F8FB))
+                        .background(AppColor.bg)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(phoneError != nil ? AppColor.red : Color(hex: 0xE0EBF3), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(phoneError != nil ? AppColor.red : AppColor.border, lineWidth: 1))
                         if let e = phoneError { Text(e).font(.system(size: 11.5)).foregroundColor(AppColor.redInk).padding(.top, 6) }
 
                         Spacer().frame(height: 11)
@@ -107,9 +107,9 @@ struct LoginView: View {
                                 }
                                 .font(.system(size: 15, weight: .medium))
                                 .padding(.horizontal, 13).frame(height: 50)
-                                .background(Color(hex: 0xF4F8FB))
+                                .background(AppColor.bg)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xE0EBF3), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppColor.border, lineWidth: 1))
                                 Button(showPassword ? "隐藏" : "显示") { showPassword.toggle() }
                                     .font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.brand)
                             }
@@ -118,7 +118,7 @@ struct LoginView: View {
                             Button(action: { rememberPassword.toggle() }) {
                                 HStack(alignment: .top, spacing: 7) {
                                     ZStack {
-                                        RoundedRectangle(cornerRadius: 5).fill(rememberPassword ? AppColor.brand : Color.white).frame(width: 17, height: 17)
+                                        RoundedRectangle(cornerRadius: 5).fill(rememberPassword ? AppColor.brand : AppColor.card).frame(width: 17, height: 17)
                                         RoundedRectangle(cornerRadius: 5).stroke(rememberPassword ? AppColor.brand : Color(hex: 0xA9BECE), lineWidth: 1.5).frame(width: 17, height: 17)
                                         if rememberPassword { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundColor(.white) }
                                     }
@@ -144,15 +144,15 @@ struct LoginView: View {
                                 ))
                                 .keyboardType(.numberPad).font(.system(size: 15, weight: .medium))
                                 .padding(.horizontal, 13).frame(height: 50)
-                                .background(Color(hex: 0xF4F8FB)).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xE0EBF3), lineWidth: 1))
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppColor.border, lineWidth: 1))
                                 let canSend = !sendingSms && countdown == 0
                                 Button(action: { startSms() }) {
                                     Text(sendingSms ? "获取中…" : countdown > 0 ? "重新获取 \(countdown)s" : "获取验证码")
                                         .font(.system(size: 12.5, weight: .bold))
                                         .foregroundColor(canSend ? AppColor.brand : AppColor.sub)
                                         .padding(.horizontal, 11).frame(height: 50)
-                                        .background(canSend ? AppColor.brandSoft : Color(hex: 0xE7EEF3))
+                                        .background(canSend ? AppColor.brandSoft : AppColor.bg)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .disabled(!canSend)
@@ -172,7 +172,7 @@ struct LoginView: View {
                         HStack(alignment: .top, spacing: 7) {
                             Button(action: { agree.toggle(); if agree { smsError = nil } }) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 5).fill(agree ? AppColor.brand : Color.white).frame(width: 17, height: 17)
+                                    RoundedRectangle(cornerRadius: 5).fill(agree ? AppColor.brand : AppColor.card).frame(width: 17, height: 17)
                                     RoundedRectangle(cornerRadius: 5).stroke(agree ? AppColor.brand : Color(hex: 0xA9BECE), lineWidth: 1.5).frame(width: 17, height: 17)
                                     if agree { Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundColor(.white) }
                                 }
@@ -241,7 +241,7 @@ struct LoginView: View {
             Text(label).font(.system(size: 13, weight: .bold))
                 .foregroundColor(mode == m ? AppColor.brand : AppColor.sub)
                 .frame(maxWidth: .infinity).frame(height: 36)
-                .background(mode == m ? Color.white : Color.clear)
+                .background(mode == m ? AppColor.card : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
