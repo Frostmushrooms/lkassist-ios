@@ -214,3 +214,16 @@ struct AppearanceModeSheet: View {
         }
     }
 }
+
+
+enum AppVersionInfo {
+    static var short: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.3"
+    }
+    static var build: String {
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? ""
+    }
+    static var display: String {
+        build.isEmpty ? short : "\(short) (\(build))"
+    }
+}

@@ -37,6 +37,8 @@ enum Store {
     static var colorName: String { get { d.string(forKey: "car_color") ?? "" } set { d.set(newValue, forKey: "car_color") } }
     static var colorCode: String { get { d.string(forKey: "car_color_code") ?? "" } set { d.set(newValue, forKey: "car_color_code") } }
     static var photoUrl: String { get { d.string(forKey: "car_photo_url") ?? "" } set { d.set(newValue, forKey: "car_photo_url") } }
+    static var seriesName: String { get { d.string(forKey: "car_series_name") ?? "" } set { d.set(newValue, forKey: "car_series_name") } }
+    static var itemName: String { get { d.string(forKey: "car_item_name") ?? "" } set { d.set(newValue, forKey: "car_item_name") } }
     static var savedPhone: String { get { d.string(forKey: "saved_phone") ?? "" } set { d.set(newValue, forKey: "saved_phone") } }
     static var autoLogin: Bool { get { d.object(forKey: "login_auto") as? Bool ?? true } set { d.set(newValue, forKey: "login_auto") } }
     static var signedToday: Bool { get { d.bool(forKey: "signed_today") } set { d.set(newValue, forKey: "signed_today") } }
@@ -620,13 +622,15 @@ enum LynkClient {
         Store.plate = (pick["plateNo"] as? String) ?? ""
         let seriesName = (pick["seriesName"] as? String) ?? ""
         let itemName = (pick["itemName"] as? String) ?? ""
+        Store.seriesName = seriesName
+        Store.itemName = itemName
         var model = (pick["modelName"] as? String) ?? ""
-        if !seriesName.isEmpty { model = seriesName.hasPrefix("领克") ? seriesName : "领克 " + seriesName }
+        if !seriesName.isEmpty && seriesName != "0" { model = seriesName.hasPrefix("领克") ? seriesName : "领克 " + seriesName }
         else if !itemName.isEmpty { model = itemName.hasPrefix("领克") ? itemName : "领克 " + itemName }
         if !model.isEmpty { Store.model = model }
         let colorName = (pick["colorName"] as? String) ?? (pick["carColor"] as? String) ?? (pick["exteriorColor"] as? String) ?? (pick["color"] as? String) ?? ""
         let colorCode = (pick["colorCode"] as? String) ?? (pick["lynkcoColorCode"] as? String) ?? (pick["carColorCode"] as? String) ?? ""
-        var photo = (pick["vehiclePhotoSmall"] as? String) ?? (pick["vehiclePhotoBig"] as? String) ?? (pick["vehiclePhoto"] as? String) ?? (pick["carPhotoSmall"] as? String) ?? ""
+        var photo = (pick["vehiclePhotoSmall"] as? String) ?? (pick["vehiclePhotoBig"] as? String) ?? (pick["vehiclePhoto"] as? String) ?? (pick["carPhotoSmall"] as? String) ?? (pick["skuImg"] as? String) ?? (pick["carPhoto"] as? String) ?? ""
         if photo.hasPrefix("//") { photo = "https:" + photo }
         Store.colorName = colorName
         Store.colorCode = colorCode

@@ -84,11 +84,13 @@ struct Car360View: View {
             )
         }
         .frame(height: 210)
-        .task(id: frameIndex) {
+        .task(id: "\(key ?? "none")|\(vehicle.photoUrl)|\(frameIndex)") {
+            if frameCount > 0 && frameIndex >= frameCount { frameIndex = 4 % max(frameCount, 1) }
             await loadCurrentFrame()
         }
-        .onAppear {
-            if frameCount > 0 && frameIndex >= frameCount { frameIndex = 4 % max(frameCount, 1) }
+        .onChange(of: vehicle.vin) { _ in
+            image = nil
+            frameIndex = frameCount > 0 ? 4 % max(frameCount, 1) : 4
         }
     }
 

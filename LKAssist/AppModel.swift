@@ -113,6 +113,8 @@ final class AppModel: ObservableObject {
         v.colorName = Store.colorName
         v.colorCode = Store.colorCode
         v.photoUrl = Store.photoUrl
+        v.seriesName = Store.seriesName
+        v.itemName = Store.itemName
         vehicle = v
         extras = VehicleExtras.parse(v.statusJson)
         flowText = Store.flowText

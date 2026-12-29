@@ -15,6 +15,8 @@ struct VehicleInfo {
     var colorName: String = ""
     var colorCode: String = ""
     var photoUrl: String = ""
+    var seriesName: String = ""
+    var itemName: String = ""
 
     var locked: Bool? {
         let s = lockRaw.lowercased().trimmingCharacters(in: .whitespaces)
@@ -365,9 +367,12 @@ enum Vehicle360Data {
 
     static func seriesKey(_ model: String) -> String? {
         let m = model.uppercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
+        if m.isEmpty { return nil }
         if m.contains("900L") { return "900L" }
         if m.contains("900") { return "900" }
         if m.contains("07GT") { return "07GT" }
+        if m.contains("Z10") { return "10" }
+        if m.contains("Z20") { return "20" }
         for (n, key) in [("10", "10"), ("20", "20"), ("02", "02hatch"), ("01", "01"), ("03", "03"), ("06", "06"), ("07", "07"), ("08", "08"), ("09", "09")] {
             if m.range(of: "(?<!\\d)\(n)(?!\\d)", options: .regularExpression) != nil { return key }
         }
@@ -405,7 +410,8 @@ enum Vehicle360Data {
     }
 
     static func key(for vehicle: VehicleInfo) -> String? {
-        guard let s = seriesKey(vehicle.model) else { return nil }
+        let hint = [vehicle.model, vehicle.seriesName, vehicle.itemName].joined(separator: " ")
+        guard let s = seriesKey(hint) else { return nil }
         var c = colorKey(vehicle.colorName, vehicle.colorCode)
         if c.isEmpty { return nil }
         if s == "02hatch" && c == "gold" { c = "orange" }

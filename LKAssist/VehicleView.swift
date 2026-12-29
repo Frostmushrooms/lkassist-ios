@@ -181,11 +181,15 @@ struct VehicleView: View {
     }
 
     private var actionRow: some View {
-        let primary = model.vehicle.locked == false ? CommandAction.lock : CommandAction.unlock
+        // 锁车按钮图标/文案显示“当前状态”，点击执行相反动作（与安卓一致）
+        let lockAction: CommandAction = model.vehicle.locked == true ? CommandAction.unlock : CommandAction.lock
+        let lockIcon = model.vehicle.locked == true ? "lock.fill" : "lock.open.fill"
+        let lockTitle = model.vehicle.locked == true ? "已锁车" : (model.vehicle.locked == false ? "未锁车" : "锁车")
+        let lockWarn = model.vehicle.locked == false
         let engine = model.extras.engineRunning ? CommandAction.engineStop : CommandAction.engineStart
         let busy = model.commandInProgress
         return HStack(alignment: .top, spacing: 0) {
-            actionButton(primary == .unlock ? "lock.open.fill" : "lock.fill", primary.title, primary: true, busy: busy == primary) { trigger(primary) }
+            actionButton(lockIcon, lockTitle, primary: false, warn: lockWarn, busy: busy == lockAction) { trigger(lockAction) }
             actionButton("speaker.wave.2.fill", "鸣笛", busy: busy == .horn) { trigger(.horn) }
             actionButton("lightbulb.fill", "闪灯", busy: busy == .light) { trigger(.light) }
             actionButton("light.beacon.max.fill", "鸣笛+闪灯", busy: busy == .both) { trigger(.both) }
@@ -193,19 +197,21 @@ struct VehicleView: View {
         }
     }
 
-    private func actionButton(_ icon: String, _ title: String, primary: Bool = false, busy: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func actionButton(_ icon: String, _ title: String, primary: Bool = false, warn: Bool = false, busy: Bool = false, action: @escaping () -> Void) -> some View {
+        let circleBg: Color = primary ? AppColor.brand : (warn ? AppColor.orangeBg : AppColor.brandSoft)
+        let fg: Color = primary ? Color.white : (warn ? AppColor.orange : AppColor.brand)
+        return Button(action: action) {
             VStack(spacing: 5) {
                 ZStack {
-                    Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : (primary ? AppColor.brand : AppColor.brandSoft)).frame(width: 44, height: 44)
+                    Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : circleBg).frame(width: 44, height: 44)
                     if busy {
                         ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? Color.white : AppColor.brand)).scaleEffect(0.8)
                     } else {
-                        Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(primary ? Color.white : AppColor.brand)
+                        Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(fg)
                     }
                 }
                 Text(busy ? "执行中…" : title).font(.system(size: 10, weight: primary ? .bold : .semibold))
-                    .foregroundColor(primary ? AppColor.ink : AppColor.text2).lineLimit(1)
+                    .foregroundColor(primary ? AppColor.ink : (warn ? AppColor.orange : AppColor.text2)).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
         }

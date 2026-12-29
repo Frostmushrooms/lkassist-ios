@@ -67,7 +67,7 @@ struct ProfileView: View {
                     HStack(spacing: 9) {
                         statCard("连续签到", "\(model.streak) 天", "签到日历")
                         statCard("车辆", "1 辆", model.vehicle.plate.isEmpty ? "我的爱车" : model.vehicle.plate)
-                        statCard("版本", "1.0.1", "冰霜随行")
+                        statCard("版本", AppVersionInfo.short, "构建 \(AppVersionInfo.build) · 冰霜随行")
                     }
                     .padding(.horizontal, 16).padding(.top, 10)
                 } else {
@@ -153,8 +153,8 @@ struct ProfileView: View {
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "arrow.down.circle", tint: AppColor.greenInk, bg: AppColor.greenBg,
-                                        title: "检查更新", subtitle: "当前 iOS 1.0.3 · 对齐安卓 1.0.6+") {
-                                model.toast("当前 iOS 1.0.3 · 已是新版，更新请下载新版 IPA 覆盖安装")
+                                        title: "检查更新", subtitle: "当前 iOS \(AppVersionInfo.display)") {
+                                model.toast("当前 iOS \(AppVersionInfo.display) · 更新请下载新版 IPA 覆盖安装")
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "info.circle", tint: AppColor.blue, bg: AppColor.blueBg,
@@ -227,8 +227,8 @@ private struct AboutView: View {
                         .font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.brand)
                 }
                 AppCard(padding: 15, radius: 16) {
-                    Text("冰霜随行 iOS 1.0.3").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
-                    Text("对齐安卓 1.0.1：全新冰蓝视觉与图标、密码/验证码登录与极验滑块、云端车况与发动机舱状态、远程解锁/锁车/鸣笛/闪灯/启动/熄火、全系 360 车图、定位导航、签到与积分/CO币、保养概览与原生维保履历、油耗记录（加满法计算/趋势/编辑删除）、车架号完整查看与复制、官方售后页面与保养标准。")
+                    Text("冰霜随行 iOS \(AppVersionInfo.display)").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Text("冰霜随行 iOS \(AppVersionInfo.short)：全新冰蓝视觉与图标、密码/验证码登录与极验滑块、云端车况与发动机舱状态、远程解锁/锁车/鸣笛/闪灯/启动/熄火、全系 360 车图、定位导航、签到与积分/CO币、保养概览与原生维保履历、油耗记录（加满法计算/趋势/编辑删除）、车架号完整查看与复制、原生售后预约/进度/记录/服务商城与保养标准。")
                         .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
                     Text("桌面小组件：iOS 提供车况续航、下次保养、实际油耗、停车位置四个小组件（小/中尺寸）；首次使用请在桌面长按空白处添加。")
                         .font(.system(size: 12)).foregroundColor(AppColor.sub).lineSpacing(4).padding(.top, 6)
