@@ -39,6 +39,7 @@ enum Store {
     static var photoUrl: String { get { d.string(forKey: "car_photo_url") ?? "" } set { d.set(newValue, forKey: "car_photo_url") } }
     static var seriesName: String { get { d.string(forKey: "car_series_name") ?? "" } set { d.set(newValue, forKey: "car_series_name") } }
     static var itemName: String { get { d.string(forKey: "car_item_name") ?? "" } set { d.set(newValue, forKey: "car_item_name") } }
+    static var fuelTankOfficial: Double { get { d.double(forKey: "vehicle_fuel_tank") } set { d.set(newValue, forKey: "vehicle_fuel_tank") } }
     static var savedPhone: String { get { d.string(forKey: "saved_phone") ?? "" } set { d.set(newValue, forKey: "saved_phone") } }
     static var autoLogin: Bool { get { d.object(forKey: "login_auto") as? Bool ?? true } set { d.set(newValue, forKey: "login_auto") } }
     static var signedToday: Bool { get { d.bool(forKey: "signed_today") } set { d.set(newValue, forKey: "signed_today") } }
@@ -600,6 +601,21 @@ enum LynkClient {
             }
             throw error
         }
+    }
+
+    /// 官方能力接口：读取当前 VIN 的油箱容积（V_FUEL_1），不同年款/动力版本以官方数据为准。
+    static func syncCapability() async {
+        let vin = Store.vin
+        if vin.isEmpty { return }
+        do {
+            let txt = try await gricCall(method: "GET", base: GRIC_HF, path: "/ms-vehicle-capability-set/api/app/v1/vehicle/capability/available", query: "vin=\(vin)", body: nil)
+            let j = json(txt)
+            if let data = j["data"] as? [String: Any], let raw = data["V_FUEL_1"], !(raw is NSNull) {
+                if let v = Double("\(raw)"), v > 10 && v < 200 {
+                    Store.fuelTankOfficial = v
+                }
+            }
+        } catch { }
     }
 
     // MARK: - 车辆与状态

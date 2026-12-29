@@ -232,14 +232,14 @@ struct VehicleView: View {
         if m.isEmpty { return 0 }
         let phev = m.contains("phev") || m.contains("emp") || m.contains("插电") || m.contains("混动") || m.contains("新能源")
         if m.contains("900") { return 70 }
-        if m.contains("09") { return phev ? 65 : 71 }
+        if m.contains("09") { return m.contains("emp") ? 70 : (phev ? 50 : 71) }
         if m.contains("08") { return 70 }
         if m.contains("07") { return 60 }
         if m.contains("06") { return m.contains("emp") ? 51 : (phev ? 40 : 51) }
-        if m.contains("05") { return phev ? 40 : 54 }
-        if m.contains("03") { return phev ? 35 : 50 }
-        if m.contains("02") { return phev ? 35 : 50 }
-        if m.contains("01") { return phev ? 40 : 54 }
+        if m.contains("05") { return phev ? 42 : 54 }
+        if m.contains("03") { return phev ? 40 : 50 }
+        if m.contains("02") { return phev ? 42 : 50 }
+        if m.contains("01") { return phev ? 42 : 54 }
         if m.contains("10") { return 60 }
         if m.contains("20") || m.contains("z20") { return 0 }
         return 0
@@ -249,17 +249,15 @@ struct VehicleView: View {
         let e = model.extras
         let v = model.vehicle
         let fuelValue = v.fuelText.isEmpty ? (v.fuel >= 0 ? "\(v.fuel) L" : "—") : "\(v.fuelText) L"
-        let tank = e.fuelTankCapacity ?? tankCapacity(v.model)
+        let officialTank = Store.fuelTankOfficial
+        let tank = e.fuelTankCapacity ?? (officialTank > 0 ? officialTank : tankCapacity(v.model))
         let liters = Double(v.fuelText.isEmpty ? "\(v.fuel)" : v.fuelText) ?? (v.fuel >= 0 ? Double(v.fuel) : nil)
         let pctFromApi = Double(e.fuelPct?.replacingOccurrences(of: "%", with: "") ?? "")
         let estimatedPct: Double? = (pctFromApi == nil && liters != nil && tank > 0) ? min(100, max(0, (liters! / tank) * 100)) : nil
         let pct: Double? = pctFromApi ?? estimatedPct
         let gaugeColor = fuelGaugeColor(pct)
         let fuelSub: String = {
-            if let p = pct {
-                if estimatedPct != nil { return "约 \(Int(p.rounded()))% 剩余 · \(Int(tank.rounded())) L 油箱" }
-                return "约 \(Int(p.rounded()))% 剩余"
-            }
+            if tank > 0 { return "\(Int(tank.rounded())) L 油箱" }
             return model.loggedIn ? "云端油量" : "示例油量"
         }()
         let rangePct: Double? = v.rangeKm >= 0 ? min(100, Double(v.rangeKm) / 600.0 * 100) : nil

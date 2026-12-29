@@ -249,9 +249,9 @@ private func clearNearWhiteBackground(_ image: UIImage) -> UIImage {
 
 struct Vehicle360Catalog {
     static let series: [(String, String)] = [
-        ("01", "领克 01"), ("02hatch", "领克 02 Hatchback"), ("03", "领克 03"), ("05", "领克 05"),
-        ("06", "领克 06"), ("07", "领克 07"), ("07GT", "领克 07 GT"), ("08", "领克 08"),
-        ("09", "领克 09"), ("10", "领克 10 / Z10"), ("20", "领克 20 / Z20"), ("900", "领克 900"), ("900L", "领克 900L")
+        ("01", "领克 01 / PHEV"), ("02hatch", "领克 02 Hatchback"), ("03", "领克 03 / PHEV"), ("05", "领克 05 / PHEV"),
+        ("06", "领克 06 / EM-P"), ("07", "领克 07 EM-P"), ("07GT", "领克 07 GT"), ("08", "领克 08 EM-P"),
+        ("09", "领克 09 / EM-P"), ("10", "领克 10 / Z10"), ("20", "领克 20 / Z20"), ("900", "领克 900"), ("900L", "领克 900L")
     ]
     static let colorsForSeries: [String: [String]] = [
         "01": ["black", "white", "grey", "blue", "green", "red", "silver", "gold"],
@@ -334,20 +334,19 @@ struct Vehicle360PickerSheet: View {
                     }
                     .padding(.top, 14)
                     Text("车型").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(Array(Vehicle360Catalog.series.enumerated()), id: \.offset) { _, item in
-                                let active = series == item.0
-                                Button { series = item.0 } label: {
-                                    Text(item.1.replacingOccurrences(of: "领克 ", with: ""))
-                                        .font(.system(size: 11.5, weight: active ? .heavy : .semibold))
-                                        .foregroundColor(active ? AppColor.brand : AppColor.text2)
-                                        .padding(.horizontal, 9).padding(.vertical, 7)
-                                        .background(active ? AppColor.brandSoft : AppColor.bg)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
-                                }.buttonStyle(PlainButtonStyle())
-                            }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                        ForEach(Array(Vehicle360Catalog.series.enumerated()), id: \.offset) { _, item in
+                            let active = series == item.0
+                            Button { series = item.0 } label: {
+                                Text(item.1.replacingOccurrences(of: "领克 ", with: ""))
+                                    .font(.system(size: 10.5, weight: active ? .heavy : .semibold))
+                                    .foregroundColor(active ? AppColor.brand : AppColor.text2)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                                    .frame(maxWidth: .infinity).frame(height: 34)
+                                    .background(active ? AppColor.brandSoft : AppColor.bg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? AppColor.brand : AppColor.border, lineWidth: 1))
+                            }.buttonStyle(PlainButtonStyle())
                         }
                     }
                     Text("外观版本").font(.system(size: 11)).foregroundColor(AppColor.sub)

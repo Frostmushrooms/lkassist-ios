@@ -318,6 +318,7 @@ final class AppModel: ObservableObject {
             }
             try await LynkClient.syncStatus()
             await LynkClient.syncFlow()
+            if full || Store.fuelTankOfficial <= 0 { await LynkClient.syncCapability() }
             loadVehicleFromStore()
             refreshWidgetSnapshot()
             syncError = nil
