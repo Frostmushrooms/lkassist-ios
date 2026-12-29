@@ -14,7 +14,60 @@ struct MaintenanceRecord: Identifiable {
     let startAt: Double
     let finishAt: Double
     let appointment: Bool
+    var manual: Bool = false
     var id: String { "\(proxyId)-\(serviceProxyCode)-\(Int(startAt))" }
+}
+
+enum MaintenanceLocal {
+    private static let key = "maint_manual_records"
+
+    static func manualRecords() -> [MaintenanceRecord] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        var out: [MaintenanceRecord] = []
+        for o in arr {
+            let id = (o["id"] as? String) ?? ""
+            let date = (o["date"] as? String) ?? ""
+            if id.isEmpty || date.isEmpty { continue }
+            let km = (o["mileage"] as? Int) ?? -1
+            let note = (o["note"] as? String) ?? ""
+            let ms = dateMillis(date)
+            out.append(MaintenanceRecord(proxyId: "manual:\(id)", serviceProxyCode: "", orderType: "M", orderTypeName: "保养", plate: "", vehicleStyle: "", mileage: km >= 0 ? km : nil, dealerName: note.isEmpty ? "手动填写" : note, startAt: ms, finishAt: ms, appointment: false, manual: true))
+        }
+        return out
+    }
+
+    private static func readArray() -> [[String: Any]] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return arr
+    }
+    private static func writeArray(_ arr: [[String: Any]]) {
+        if let data = try? JSONSerialization.data(withJSONObject: arr) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    static func add(date: String, mileage: Int, note: String) {
+        var arr = readArray()
+        let id = String(UUID().uuidString.prefix(8))
+        arr.append(["id": id, "date": date, "mileage": mileage, "note": note])
+        writeArray(arr)
+    }
+
+    static func remove(proxyId: String) {
+        let id = proxyId.replacingOccurrences(of: "manual:", with: "")
+        var arr = readArray()
+        arr.removeAll { (($0["id"] as? String) ?? "") == id }
+        writeArray(arr)
+    }
+
+    private static func dateMillis(_ date: String) -> Double {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return (f.date(from: date)?.timeIntervalSince1970 ?? 0) * 1000
+    }
 }
 
 struct MaintenanceListPage {
@@ -171,6 +224,36 @@ enum MaintenanceRepo {
         return j
     }
 
+    /** 读取官方保养履历中最近一次已完成的保养（日期 yyyy-MM-dd, 里程 km 无则 -1）。 */
+    static func latestCompleted() async throws -> (String, Int)? {
+        var all: [MaintenanceRecord] = []
+        var page = 1
+        var hasNext = true
+        var guardCount = 0
+        while hasNext && guardCount < 5 {
+            let res = try await fetchList(page: page, pageSize: 50)
+            all.append(contentsOf: res.items)
+            hasNext = res.hasNext
+            page = max(res.nextPage, page + 1)
+            guardCount += 1
+        }
+        let now = Date().timeIntervalSince1970 * 1000
+        let candidates = all.compactMap { r -> (MaintenanceRecord, Double)? in
+            if r.appointment { return nil }
+            let isMaint = r.orderTypeName.contains("保养") || r.orderType.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).uppercased() == "M" }
+            if !isMaint { return nil }
+            let t = r.finishAt > 0 ? r.finishAt : r.startAt
+            if t <= 0 || t > now + 86_400_000 { return nil }
+            return (r, t)
+        }
+        guard let latest = candidates.max(by: { $0.1 < $1.1 })?.0 else { return nil }
+        let ts = latest.finishAt > 0 ? latest.finishAt : latest.startAt
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return (f.string(from: Date(timeIntervalSince1970: ts / 1000)), latest.mileage ?? -1)
+    }
+
     static func fetchList(page: Int, pageSize: Int = 10) async throws -> MaintenanceListPage {
         let j = try await post(pathList, body: ["orderBy": "rand()", "page": page, "pageSize": pageSize])
         guard let data = j["data"] as? [String: Any] else { return MaintenanceListPage(items: [], total: 0, hasNext: false, nextPage: page) }
@@ -295,14 +378,25 @@ struct MaintenanceListView: View {
     @State private var loadingMore = false
     @State private var selected: MaintenanceRecord? = nil
     @State private var loadedOnce = false
+    @State private var manualRecords: [MaintenanceRecord] = MaintenanceLocal.manualRecords()
+    @State private var showManualAdd = false
 
     private let filters = ["全部", "保养", "维修", "钣喷"]
 
+    private var allRecords: [MaintenanceRecord] {
+        (records + manualRecords).sorted { a, b in
+            let ta = a.finishAt > 0 ? a.finishAt : a.startAt
+            let tb = b.finishAt > 0 ? b.finishAt : b.startAt
+            return ta > tb
+        }
+    }
+
     private var filtered: [MaintenanceRecord] {
-        if filter == 0 { return records }
+        let source = allRecords
+        if filter == 0 { return source }
         let key = filters[filter]
-        if key == "维修" { return records.filter { $0.orderTypeName.contains("维修") || $0.orderTypeName.contains("保修") } }
-        return records.filter { $0.orderTypeName.contains(key) }
+        if key == "维修" { return source.filter { $0.orderTypeName.contains("维修") || $0.orderTypeName.contains("保修") } }
+        return source.filter { $0.orderTypeName.contains(key) }
     }
 
     var body: some View {
@@ -320,6 +414,11 @@ struct MaintenanceListView: View {
                         Text("保养履历").font(.system(size: 21, weight: .heavy)).foregroundColor(AppColor.ink)
                     }
                     Spacer()
+                    Button { showManualAdd = true } label: {
+                        Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.brand)
+                            .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
+                            .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
+                    }
                     Button { Task { await load(reset: true) } } label: {
                         Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .bold)).foregroundColor(AppColor.brand)
                             .frame(width: 38, height: 38).background(Color.white).clipShape(Circle())
@@ -348,9 +447,9 @@ struct MaintenanceListView: View {
 
                 ScrollView {
                     LazyVStack(spacing: 9) {
-                        if loading && records.isEmpty {
+                        if loading && allRecords.isEmpty {
                             ProgressView("正在读取保养履历…").padding(.top, 40)
-                        } else if !errorText.isEmpty && records.isEmpty {
+                        } else if !errorText.isEmpty && allRecords.isEmpty {
                             VStack(spacing: 10) {
                                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 28)).foregroundColor(AppColor.orange)
                                 Text(errorText).font(.system(size: 12.5)).foregroundColor(AppColor.text2).multilineTextAlignment(.center)
@@ -361,7 +460,7 @@ struct MaintenanceListView: View {
                             .padding(24).frame(maxWidth: .infinity)
                             .background(Color.white).clipShape(RoundedRectangle(cornerRadius: 20))
                             .padding(.horizontal, 16).padding(.top, 24)
-                        } else if records.isEmpty {
+                        } else if allRecords.isEmpty {
                             VStack(spacing: 8) {
                                 Image(systemName: "wrench.and.screwdriver").font(.system(size: 28)).foregroundColor(AppColor.sub)
                                 Text("暂无维保履历").font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink)
@@ -374,8 +473,15 @@ struct MaintenanceListView: View {
                             Text("这个筛选下没有记录").font(.system(size: 12)).foregroundColor(AppColor.sub).padding(.top, 30)
                         } else {
                             ForEach(filtered) { rec in
-                                Button { selected = rec } label: { recordCard(rec) }
-                                    .buttonStyle(PlainButtonStyle())
+                                if rec.manual {
+                                    recordCard(rec, onDelete: {
+                                        MaintenanceLocal.remove(proxyId: rec.proxyId)
+                                        manualRecords = MaintenanceLocal.manualRecords()
+                                    })
+                                } else {
+                                    Button { selected = rec } label: { recordCard(rec) }
+                                        .buttonStyle(PlainButtonStyle())
+                                }
                             }
                             if hasNext {
                                 Button {
@@ -401,10 +507,17 @@ struct MaintenanceListView: View {
         .sheet(item: $selected) { rec in
             MaintenanceDetailView(record: rec)
         }
+        .sheet(isPresented: $showManualAdd) {
+            ManualMaintenanceForm { date, km, note in
+                MaintenanceLocal.add(date: date, mileage: km, note: note)
+                manualRecords = MaintenanceLocal.manualRecords()
+                showManualAdd = false
+            }
+        }
         .onAppear { if !loadedOnce { loadedOnce = true; Task { await load(reset: true) } } }
     }
 
-    private func recordCard(_ rec: MaintenanceRecord) -> some View {
+    private func recordCard(_ rec: MaintenanceRecord, onDelete: (() -> Void)? = nil) -> some View {
         let (tint, bg) = maintTypeStyle(rec.orderTypeName)
         return AppCard(padding: 13, radius: 18) {
             VStack(alignment: .leading, spacing: 8) {
@@ -417,8 +530,21 @@ struct MaintenanceListView: View {
                             .padding(.horizontal, 6).padding(.vertical, 3).background(AppColor.blueBg)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
+                    Text(rec.manual ? "手动填写" : "官方")
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .foregroundColor(rec.manual ? AppColor.orange : AppColor.greenInk)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(rec.manual ? AppColor.orangeBg : AppColor.greenBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Color(hex: 0x93A5B5))
+                    if let del = onDelete {
+                        Button("删除") { del() }
+                            .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.redInk)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(AppColor.redBg).clipShape(RoundedRectangle(cornerRadius: 6))
+                    } else {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundColor(Color(hex: 0x93A5B5))
+                    }
                 }
                 Text(rec.dealerName.isEmpty ? "维保服务中心" : rec.dealerName)
                     .font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(2)
@@ -456,6 +582,72 @@ struct MaintenanceListView: View {
         }
         loading = false
         loadingMore = false
+    }
+}
+
+// MARK: - 手动添加保养履历
+
+struct ManualMaintenanceForm: View {
+    @Environment(\.presentationMode) var presentationMode
+    let onSave: (String, Int, String) -> Void
+    @State private var date: String = ""
+    @State private var mileage: String = ""
+    @State private var note: String = ""
+    @State private var error: String? = nil
+
+    var body: some View {
+        ZStack {
+            AppColor.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        IconTile(systemName: "clock.arrow.circlepath", tint: AppColor.orange, bg: AppColor.orangeBg, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("手动添加保养履历").font(.system(size: 18, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text("记录会标记为「手动填写」，与官方记录区分显示").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                        }
+                        Spacer()
+                    }
+                    AppCard(padding: 14, radius: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("保养日期（yyyy-MM-dd）").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                            TextField("例如 2026-05-10", text: $date)
+                                .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 42)
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
+                            Text("保养里程（km，可不填）").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                            TextField("例如 125000", text: Binding(get: { mileage }, set: { mileage = String($0.filter { $0.isNumber }) }))
+                                .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 42)
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
+                            Text("保养项目 / 门店备注（可不填）").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                            TextField("例如 更换机油机滤 · 自带机油", text: $note)
+                                .font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12).frame(height: 42)
+                                .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                    if let e = error { Text(e).font(.system(size: 11.5)).foregroundColor(AppColor.redInk) }
+                    HStack(spacing: 10) {
+                        SoftButton(title: "取消", action: { presentationMode.wrappedValue.dismiss() }, bg: AppColor.bg, fg: AppColor.text2, height: 46)
+                        PrimaryButton(title: "保存履历", action: save)
+                    }
+                }
+                .padding(18)
+            }
+        }
+        .onAppear {
+            if date.isEmpty {
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+                date = f.string(from: Date())
+                if mileage.isEmpty && Store.mileage >= 0 { mileage = String(Store.mileage) }
+            }
+        }
+    }
+
+    private func save() {
+        let d = date.trimmingCharacters(in: .whitespaces)
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        guard f.date(from: d) != nil else { error = "日期格式应为 yyyy-MM-dd，例如 2026-05-10"; return }
+        let km = Int(mileage) ?? -1
+        onSave(d, km, note.trimmingCharacters(in: .whitespaces))
     }
 }
 

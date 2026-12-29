@@ -81,7 +81,7 @@ final class AppModel: ObservableObject {
         let now = Date().timeIntervalSince1970 * 1000
         let root: [String: Any] = [
             "additionalMaintenanceStatus": [
-                "distanceToService": "3650", "daysToService": "160", "voltage": "12.6",
+                "distanceToService": "3650", "daysToService": "1600", "voltage": "12.6",
                 "tyrePreWarningDriver": "0", "tyrePreWarningPassenger": "0", "tyrePreWarningDriverRear": "0", "tyrePreWarningPassengerRear": "0",
                 "tyreTempDriver": "32", "tyreTempPassenger": "31", "tyreTempDriverRear": "32", "tyreTempPassengerRear": "31",
                 "tyreTempWarningDriver": "0", "tyreTempWarningPassenger": "0", "tyreTempWarningDriverRear": "0", "tyreTempWarningPassengerRear": "0",

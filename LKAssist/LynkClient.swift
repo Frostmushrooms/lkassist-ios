@@ -32,6 +32,8 @@ enum Store {
     static var updatedAt: Double { get { d.double(forKey: "updated_at") } set { d.set(newValue, forKey: "updated_at") } }
     static var statusJson: String { get { d.string(forKey: "status_json") ?? "" } set { d.set(newValue, forKey: "status_json") } }
     static var flowText: String { get { d.string(forKey: "flow_text") ?? "" } set { d.set(newValue, forKey: "flow_text") } }
+    static var maintOfficialDate: String { get { d.string(forKey: "maint_official_date") ?? "" } set { d.set(newValue, forKey: "maint_official_date") } }
+    static var maintOfficialKm: Int { get { d.object(forKey: "maint_official_km") as? Int ?? -1 } set { d.set(newValue, forKey: "maint_official_km") } }
     static var colorName: String { get { d.string(forKey: "car_color") ?? "" } set { d.set(newValue, forKey: "car_color") } }
     static var colorCode: String { get { d.string(forKey: "car_color_code") ?? "" } set { d.set(newValue, forKey: "car_color_code") } }
     static var photoUrl: String { get { d.string(forKey: "car_photo_url") ?? "" } set { d.set(newValue, forKey: "car_photo_url") } }
@@ -730,11 +732,12 @@ enum LynkClient {
     // MARK: - 车控
     struct ControlResult { let ok: Bool; let msg: String; let sessionId: String }
 
-    static func control(serviceId: String, command: String, params: [[String: String]]) async -> ControlResult {
+    static func control(serviceId: String, command: String, params: [[String: String]], durationSec: Int = 0) async -> ControlResult {
         if Store.gricToken.isEmpty { return ControlResult(ok: false, msg: "请先登录", sessionId: "") }
         if Store.vin.isEmpty { return ControlResult(ok: false, msg: "还没同步到车辆", sessionId: "") }
         do {
-            let setting: [String: Any] = ["serviceParameters": params]
+            var setting: [String: Any] = ["serviceParameters": params]
+            if durationSec > 0 { setting["operationScheduling"] = ["duration": durationSec] }
             let body: [String: Any] = ["command": command, "serviceId": serviceId, "setting": setting]
             let txt = try await gricCall(method: "POST", base: GRIC_HF, path: "/ms-remote-control/api/v1.0/remoteControl/control", query: "", body: jsonString(body))
             let j = json(txt)
@@ -753,9 +756,9 @@ enum LynkClient {
     static func execute(_ action: CommandAction) async -> ControlResult {
         var params: [[String: String]] = []
         if let p = action.param { params = [["key": p.0, "value": p.1]] }
-        var r = await control(serviceId: action.serviceId, command: action.command, params: params)
+        var r = await control(serviceId: action.serviceId, command: action.command, params: params, durationSec: action.durationSec)
         if !r.ok && action == .engineStart {
-            let retry = await control(serviceId: "RES", command: "", params: [["key": "engStrtType", "value": "1"]])
+            let retry = await control(serviceId: "RES", command: "start", params: [["key": "engStrtType", "value": "1"]], durationSec: 60)
             if retry.ok { r = retry }
         }
         return r

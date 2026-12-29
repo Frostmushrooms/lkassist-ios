@@ -12,6 +12,9 @@ struct ServiceView: View {
     @State private var webTarget: WebTarget? = nil
     @State private var showPlan = false
     @State private var showHistory = false
+    @State private var officialDate: String = Store.maintOfficialDate
+    @State private var officialKm: Int = Store.maintOfficialKm
+    @State private var officialLoading = false
 
     private let urlReserve = "https://h5.lynkco.com/lynkco3-aftersale/index.html#/pages/services/index"
     private let urlProgress = "https://h5.lynkco.com/lynkco3-aftersale/index.html#/pages/progress/index"
@@ -106,11 +109,29 @@ struct ServiceView: View {
         .fullScreenCover(isPresented: $showHistory) {
             MaintenanceListView()
         }
+        .task { await refreshOfficial() }
+    }
+
+    private func refreshOfficial() async {
+        guard model.loggedIn, !model.vehicle.vin.isEmpty else { return }
+        officialLoading = true
+        defer { officialLoading = false }
+        if let res = try? await MaintenanceRepo.latestCompleted() {
+            Store.maintOfficialDate = res.0
+            Store.maintOfficialKm = res.1
+            officialDate = res.0
+            officialKm = res.1
+        }
     }
 
     private func refresh() {
         if !model.loggedIn { model.showLogin = true }
-        else { Task { await model.refreshCloud(loud: true, full: true) } }
+        else {
+            Task {
+                await model.refreshCloud(loud: true, full: true)
+                await refreshOfficial()
+            }
+        }
     }
 
     private func openLogged(_ title: String, _ url: String, native: Bool = false) {
@@ -125,21 +146,39 @@ struct ServiceView: View {
 
     private var maintenanceCard: some View {
         let e = model.extras
-        let hasPlan = Store.maintLastKm >= 0 && !Store.maintLastDate.isEmpty
+        let manualActive = Store.maintLastKm >= 0 || !Store.maintLastDate.isEmpty
         var remainKm: Int? = e.serviceKm.flatMap { Int(Double($0) ?? 0) }
-        var remainDays: Int? = e.serviceDays.flatMap { Int(Double($0) ?? 0) }
+        var remainDays: Int? = nil
         var source = "领克云端车况 · 官方保养计划"
-        if hasPlan {
-            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        var lastText = "以官方履历为准"
+        let cal = Calendar(identifier: .gregorian)
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        if manualActive {
             if let d = f.date(from: Store.maintLastDate) {
                 let nextKm = Store.maintLastKm + Store.maintCycleKm
-                if model.vehicle.mileage >= 0 { remainKm = nextKm - model.vehicle.mileage }
-                let cal = Calendar(identifier: .gregorian)
+                if Store.maintLastKm >= 0 && model.vehicle.mileage >= 0 { remainKm = nextKm - model.vehicle.mileage }
                 if let nextDate = cal.date(byAdding: .month, value: Store.maintCycleMonths, to: d) {
                     remainDays = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: nextDate)).day
                 }
-                source = "本机保养计划推算"
+            } else if Store.maintLastDate.isEmpty && Store.maintLastKm < 0 {
+                remainDays = nil
             }
+            source = "手动填写 · 本地保养计划"
+            lastText = [Store.maintLastDate, Store.maintLastKm >= 0 ? "\(formatCount(Store.maintLastKm)) km" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            if lastText.isEmpty { lastText = "手动填写" }
+        } else if !officialDate.isEmpty {
+            if let d = f.date(from: officialDate) {
+                if let nextDate = cal.date(byAdding: .month, value: 12, to: d) {
+                    remainDays = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: nextDate)).day
+                }
+            }
+            if remainKm == nil, officialKm >= 0, model.vehicle.mileage >= 0 {
+                remainKm = officialKm + 10000 - model.vehicle.mileage
+            }
+            source = "官方保养履历 · 自动计算"
+            lastText = "官方 \(officialDate)"
+        } else if officialLoading {
+            source = "正在读取官方保养履历…"
         }
         let dueText: String
         if remainKm == nil && remainDays == nil { dueText = "暂无保养数据" }
@@ -164,23 +203,26 @@ struct ServiceView: View {
                         Spacer()
                         PillText(text: dueText, color: dueColor, bg: dueBg)
                     }
+                    if manualActive {
+                        PillText(text: "手动填写 · 覆盖官方计算", color: AppColor.orange, bg: AppColor.orangeBg)
+                    }
                     HStack {
                         miniCol("总里程", model.vehicle.mileage >= 0 ? "\(formatCount(model.vehicle.mileage)) km" : "—")
                         miniCol("12V 电瓶", e.battery ?? "暂无数据")
-                        miniCol("上次保养", hasPlan ? "\(formatCount(Store.maintLastKm)) km" : "以官方履历为准")
+                        miniCol("上次保养", lastText)
                     }
                     Divider()
                     HStack(spacing: 8) {
                         Text(source).font(.system(size: 9.5)).foregroundColor(AppColor.sub)
                         Spacer()
-                        Button("调整计划") { showPlan = true }
-                            .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.brand)
-                            .padding(.horizontal, 9).frame(height: 28).background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 9))
-                        Button(model.syncing ? "同步中…" : "刷新") { refresh() }
+                        Button(manualActive ? "修改手动" : "手动填写") { showPlan = true }
+                            .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.orange)
+                            .padding(.horizontal, 9).frame(height: 28).background(AppColor.orangeBg).clipShape(RoundedRectangle(cornerRadius: 9))
+                        Button((model.syncing || officialLoading) ? "同步中…" : "刷新") { refresh() }
                             .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.text2)
                             .padding(.horizontal, 9).frame(height: 28).background(AppColor.bg)
                             .clipShape(RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).stroke(AppColor.border, lineWidth: 1))
-                            .disabled(model.syncing)
+                            .disabled(model.syncing || officialLoading)
                     }
                 }
             }
@@ -189,8 +231,9 @@ struct ServiceView: View {
 
     private func maintenanceValue(_ km: Int?, _ days: Int?) -> String {
         if km == nil && days == nil { return "暂无数据" }
-        if let km = km { return days == nil ? "\(km) km" : "\(km) km · \(days!) 天" }
-        return "\(days!) 天"
+        let dayText: String? = days.map { $0 >= 0 ? "\($0) 天" : "已超期 \(-$0) 天" }
+        if let km = km { return dayText == nil ? "\(km) km" : "\(km) km · \(dayText!)" }
+        return dayText ?? "暂无数据"
     }
 
     private func miniCol(_ title: String, _ value: String) -> some View {
@@ -217,8 +260,8 @@ private struct MaintenancePlanSheet: View {
                 HStack(spacing: 10) {
                     IconTile(systemName: "wrench.and.screwdriver.fill", tint: AppColor.orange, bg: AppColor.orangeBg, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("保养计划").font(.system(size: 18, weight: .heavy)).foregroundColor(AppColor.ink)
-                        Text("按上次保养里程/日期与周期本地推算，可恢复云端提醒").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                        Text("手动填写保养计划").font(.system(size: 18, weight: .heavy)).foregroundColor(AppColor.ink)
+                        Text("手动填写后覆盖官方保养履历自动计算").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
                     }
                     Spacer()
                 }
@@ -232,11 +275,11 @@ private struct MaintenancePlanSheet: View {
                     planField("保养周期时间（月）", $cycleMonths, "默认 12", number: true)
                 }
                 if let e = error { Text(e).font(.system(size: 11.5)).foregroundColor(AppColor.redInk) }
-                Text("保存后服务页按此计划显示距下次保养的剩余里程和天数；修改计划不会影响车辆，只用于本地提醒。")
+                Text("日期用于计算剩余天数，里程用于计算剩余公里数；手动填写不会影响车辆，只用于本机保养提醒。")
                     .font(.system(size: 11)).foregroundColor(AppColor.sub).lineSpacing(3)
                 HStack(spacing: 10) {
                     if Store.maintLastKm >= 0 && !Store.maintLastDate.isEmpty {
-                        SoftButton(title: "恢复云端提醒", action: {
+                        SoftButton(title: "恢复官方计算", action: {
                             Store.maintLastKm = -1; Store.maintLastDate = ""
                             model.refreshWidgetSnapshot()
                             presentationMode.wrappedValue.dismiss()

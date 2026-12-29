@@ -50,6 +50,7 @@ enum CommandAction: String, CaseIterable {
     var command: String {
         switch self {
         case .lock: return "start"
+        case .engineStart: return "start"
         case .engineStop: return "stop"
         default: return ""
         }
@@ -60,10 +61,11 @@ enum CommandAction: String, CaseIterable {
         case .horn: return ("rhl", "horn")
         case .light: return ("rhl", "light-flash")
         case .both: return ("rhl", "horn-light-flash")
-        case .engineStop: return ("engStrtType", "1")
+        case .engineStart, .engineStop: return ("engStrtType", "1")
         default: return nil
         }
     }
+    var durationSec: Int { self == .engineStart ? 60 : 0 }
     var confirmTitle: String {
         switch self {
         case .unlock: return "确认解锁车辆？"
@@ -228,9 +230,10 @@ struct VehicleExtras {
         }
         out.fuelTankCapacity = primitive(findValue(root, aliases: ["fueltankcapacity", "fueltankcap", "fueltank", "tankcapacity"])).flatMap({ Double($0) }).flatMap { $0 > 0 ? $0 : nil }
         out.serviceKm = primitive(maint?["distanceToService"])
-        out.serviceDays = primitive(maint?["daysToService"])
-        if out.serviceKm != nil || out.serviceDays != nil {
-            out.maintenance = [out.serviceKm.map { "\($0) km" }, out.serviceDays.map { "\($0) 天" }].compactMap { $0 }.joined(separator: " · ")
+        // 官方 daysToService 口径异常（如 1890 换算后仍与实际保养日期不符），不展示云端保养天数
+        out.serviceDays = nil
+        if out.serviceKm != nil {
+            out.maintenance = out.serviceKm.map { "\($0) km" }
         } else {
             out.maintenance = numericText(findValue(root, aliases: ["maintenanceremainingmileage", "nextmaintenancemileage", "maintenanceremainingkm"]), unit: "km")
         }
