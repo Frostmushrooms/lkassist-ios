@@ -186,6 +186,7 @@ final class AppModel: ObservableObject {
     }
 
     /// 停放时长：云端 parkTime → 最近一次行程结束时间 → 本地首次观察到停放的时间，依次兜底。
+    @MainActor
     var parkedDurationText: String? {
         if let d = extras.parkDuration, !d.isEmpty { return d }
         if vehicle.locked == false || extras.engineRunning { return nil }
