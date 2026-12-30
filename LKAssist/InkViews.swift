@@ -379,7 +379,7 @@ struct InkStatusView: View {
                         Spacer().frame(height: 6)
                         HStack(alignment: .lastTextBaseline, spacing: 8) {
                             Text(guest ? "示例数据" : (v.locked == true ? "已锁车" : (v.locked == false ? "已解锁" : "状态未知")))
-                                .font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundColor(InkC.ink).tracking(-0.8)
+                                .font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundColor(InkC.ink).kerning(-0.8)
                             if let p = model.parkedDurationText {
                                 Text("停放 \(p)").font(.system(size: 11, weight: .bold)).foregroundColor(InkC.sub)
                             }

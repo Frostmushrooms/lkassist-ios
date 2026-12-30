@@ -198,7 +198,7 @@ struct AppearanceModeSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("APPEARANCE").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).tracking(1.5)
+                            Text("APPEARANCE").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).kerning(1.5)
                             Text("外观与主题").font(.system(size: 23, weight: .heavy)).foregroundColor(AppColor.ink)
                             Text("点击卡片立即切换，全局页面同步生效").font(.system(size: 11)).foregroundColor(AppColor.sub)
                         }
@@ -435,7 +435,7 @@ private struct GlacierMiniPreview: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(LinearGradient(colors: [Color(hex: 0x12233D), Color(hex: 0x1D3B63)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(height: 42)
-                    .overlay(Text("LYNK & CO 01").font(.system(size: 8, weight: .bold)).foregroundColor(.white).tracking(1))
+                    .overlay(Text("LYNK & CO 01").font(.system(size: 8, weight: .bold)).foregroundColor(.white).kerning(1))
                     .padding(.horizontal, 9)
                 HStack(spacing: 5) {
                     MiniBox(height: 20, bg: Color(hex: 0xDDEBFF), radius: 5).frame(maxWidth: .infinity)

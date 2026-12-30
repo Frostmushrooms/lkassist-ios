@@ -24,7 +24,7 @@ struct PageTitleBlock: View {
             Text(kicker)
                 .font(.system(size: 9.5, weight: .heavy))
                 .foregroundColor(AppColor.brand.opacity(0.82))
-                .tracking(1.5)
+                .kerning(1.5)
             Text(title).font(.system(size: AppTheme.style == "snow" && !AppTheme.isDark ? 30 : 25, weight: .heavy)).foregroundColor(AppColor.ink)
             Text(subtitle).font(.system(size: 11.5)).foregroundColor(AppColor.sub)
         }
@@ -105,11 +105,11 @@ struct VinDetailSheet: View {
             }
             AppCard(padding: 14, radius: 16) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("完整车架号").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.sub).tracking(1.1)
+                    Text("完整车架号").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.sub).kerning(1.1)
                     Text(vin.isEmpty ? "未同步" : vin)
                         .font(.system(size: 17, weight: .heavy))
                         .foregroundColor(AppColor.ink)
-                        .tracking(1.2)
+                        .kerning(1.2)
                         .textSelection(.enabled)
                     Text("长按可选中全部或部分字符；也可点下方按钮复制到剪贴板。")
                         .font(.system(size: 10)).foregroundColor(AppColor.sub)

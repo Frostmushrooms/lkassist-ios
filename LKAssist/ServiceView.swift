@@ -358,7 +358,7 @@ struct ServiceView: View {
                 Spacer().frame(height: 10)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(officialStale ? "—" : (remainKm != nil ? formatCount(remainKm!) : "—"))
-                        .font(.system(size: 38, weight: .heavy)).foregroundColor(AppColor.ink).tracking(-1.5)
+                        .font(.system(size: 38, weight: .heavy)).foregroundColor(AppColor.ink).kerning(-1.5)
                     Text(officialStale ? "待校准" : (remainKm != nil ? "km" : "暂无"))
                         .font(.system(size: 12, weight: .semibold)).foregroundColor(AppColor.sub)
                 }

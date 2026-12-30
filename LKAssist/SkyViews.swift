@@ -91,7 +91,7 @@ struct SkyCarView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("MY LYNK & CO").font(.system(size: 10, weight: .heavy)).foregroundColor(SkyC.blue).tracking(1.6)
+                        Text("MY LYNK & CO").font(.system(size: 10, weight: .heavy)).foregroundColor(SkyC.blue).kerning(1.6)
                         HStack(spacing: 8) {
                             Text(guest ? "我的领克 01" : (v.model.isEmpty ? "领克 01" : v.model))
                                 .font(.system(size: 24, weight: .heavy)).foregroundColor(SkyC.ink).lineLimit(1)
@@ -427,7 +427,7 @@ struct SkyUseView: View {
             VStack(spacing: 10) {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("USE & CARE").font(.system(size: 9, weight: .heavy)).foregroundColor(SkyC.blue).tracking(1.4)
+                        Text("USE & CARE").font(.system(size: 9, weight: .heavy)).foregroundColor(SkyC.blue).kerning(1.4)
                         Text("用车").font(.system(size: 23, weight: .heavy)).foregroundColor(SkyC.ink)
                     }
                     Spacer()

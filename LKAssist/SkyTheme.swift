@@ -82,7 +82,7 @@ struct SkyTopTitle: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(kicker).font(.system(size: 9, weight: .heavy)).foregroundColor(SkyC.blue).tracking(1.4)
+                Text(kicker).font(.system(size: 9, weight: .heavy)).foregroundColor(SkyC.blue).kerning(1.4)
                 Text(title).font(.system(size: 23, weight: .heavy)).foregroundColor(SkyC.ink)
                 if !subtitle.isEmpty {
                     Text(subtitle).font(.system(size: 11)).foregroundColor(SkyC.sub)

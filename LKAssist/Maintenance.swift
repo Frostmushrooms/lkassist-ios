@@ -427,7 +427,7 @@ struct MaintenanceListView: View {
                             .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("领克维保接口").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand).tracking(1.3)
+                        Text("领克维保接口").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand).kerning(1.3)
                         Text("保养履历").font(.system(size: 21, weight: .heavy)).foregroundColor(AppColor.ink)
                     }
                     Spacer()

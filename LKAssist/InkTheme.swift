@@ -111,7 +111,7 @@ struct InkMicro: View {
     let text: String
     var color: Color = InkC.faint
     var body: some View {
-        Text(text).font(.system(size: 8.5, weight: .heavy)).foregroundColor(color).tracking(1.4).lineLimit(1).minimumScaleFactor(0.7)
+        Text(text).font(.system(size: 8.5, weight: .heavy)).foregroundColor(color).kerning(1.4).lineLimit(1).minimumScaleFactor(0.7)
     }
 }
 
@@ -123,7 +123,7 @@ struct InkNum: View {
     var unitSize: CGFloat = 10
     var body: some View {
         HStack(alignment: .bottom, spacing: 3) {
-            Text(value).font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(color).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(color).kerning(-0.6).lineLimit(1).minimumScaleFactor(0.7)
             if let u = unit, !u.isEmpty {
                 Text(u).font(.system(size: unitSize, weight: .semibold)).foregroundColor(InkC.sub)
                     .padding(.bottom, size * 0.1)
@@ -157,9 +157,9 @@ struct InkSection: View {
     var body: some View {
         HStack(spacing: 7) {
             Text("//").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(InkC.blue)
-            Text(title).font(.system(size: 13, weight: .heavy)).foregroundColor(InkC.ink).tracking(0.2)
+            Text(title).font(.system(size: 13, weight: .heavy)).foregroundColor(InkC.ink).kerning(0.2)
             Spacer()
-            if let m = more { Text(m).font(.system(size: 9.5, weight: .bold)).foregroundColor(InkC.sub).tracking(0.3) }
+            if let m = more { Text(m).font(.system(size: 9.5, weight: .bold)).foregroundColor(InkC.sub).kerning(0.3) }
         }
         .padding(.horizontal, 2).padding(.top, 11).padding(.bottom, 7)
     }
@@ -198,7 +198,7 @@ struct InkButton: View {
             HStack(spacing: 7) {
                 if loading { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? InkC.onPrimary : InkC.txt2)).scaleEffect(0.7) }
                 else if let icon = icon { Image(systemName: icon).font(.system(size: 14, weight: .bold)) }
-                Text(title).font(.system(size: fontSize, weight: .heavy)).lineLimit(1).tracking(0.2)
+                Text(title).font(.system(size: fontSize, weight: .heavy)).lineLimit(1).kerning(0.2)
             }
             .foregroundColor(primary && active ? InkC.onPrimary : (active ? InkC.txt2 : InkC.faint))
             .frame(maxWidth: .infinity).frame(height: height)
@@ -285,7 +285,7 @@ struct InkHeader: View {
                     InkMicro(text: kicker, color: InkC.blue)
                     InkMicro(text: " / INK", color: InkC.faint)
                 }
-                Text(title).font(.system(size: 24, weight: .heavy)).foregroundColor(InkC.ink).tracking(-0.5)
+                Text(title).font(.system(size: 24, weight: .heavy)).foregroundColor(InkC.ink).kerning(-0.5)
                 if !subtitle.isEmpty { Text(subtitle).font(.system(size: 11)).foregroundColor(InkC.sub) }
             }
             Spacer(minLength: 4)
