@@ -42,6 +42,7 @@ struct TripItem: Identifiable, Equatable {
 
 enum TripService {
     static let GRIC_HF = "https://gric-hf-api.geely.com"
+    static let GRIC = "https://gric-api.geely.com"
     static let AMAP_KEY = "1504e1b32cf5ef347d10ebfda3f68c5b"
 
     static func dbl(_ v: Any?) -> Double? {
