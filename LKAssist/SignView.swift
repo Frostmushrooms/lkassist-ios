@@ -40,7 +40,7 @@ struct SignView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("连续签到").font(.system(size: 11)).foregroundColor(AppColor.sub)
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text("\(model.loggedIn ? model.streak : 6)").font(.system(size: 46, weight: .heavy)).foregroundColor(AppColor.ink).kerning(-1)
+                                Text("\(model.loggedIn ? model.streak : 6)").font(.system(size: 46, weight: .heavy)).foregroundColor(AppColor.ink).kerned(-1)
                                 Text("天").font(.system(size: 15, weight: .bold)).foregroundColor(AppColor.text2)
                             }
                             HStack(spacing: 5) {

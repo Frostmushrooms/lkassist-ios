@@ -49,7 +49,7 @@ struct InkSignView: View {
                                 InkMicro(text: "连续签到 · STREAK")
                                 Spacer().frame(height: 6)
                                 HStack(alignment: .lastTextBaseline, spacing: 5) {
-                                    Text(String(format: "%02d", model.loggedIn ? model.streak : 0)).font(.system(size: 44, weight: .bold, design: .monospaced)).foregroundColor(InkC.ink).kerning(-2)
+                                    Text(String(format: "%02d", model.loggedIn ? model.streak : 0)).font(.system(size: 44, weight: .bold, design: .monospaced)).foregroundColor(InkC.ink).kerned(-2)
                                     Text("天").font(.system(size: 13, weight: .bold)).foregroundColor(InkC.sub)
                                 }
                                 Spacer().frame(height: 9)
@@ -640,7 +640,7 @@ struct InkProfileView: View {
                     Button {
                         if model.loggedIn && !model.vehicle.vin.isEmpty { showVin = true } else { model.showLogin = true }
                     } label: {
-                        Text(model.loggedIn && !model.vehicle.vin.isEmpty ? "查看完整 VIN ›" : "去登录 ›").font(.system(size: 8.5, weight: .heavy)).foregroundColor(InkC.blue).kerning(1.0)
+                        Text(model.loggedIn && !model.vehicle.vin.isEmpty ? "查看完整 VIN ›" : "去登录 ›").font(.system(size: 8.5, weight: .heavy)).foregroundColor(InkC.blue).kerned(1.0)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }

@@ -45,7 +45,7 @@ struct LoginView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .shadow(color: Color(hex: 0x285288, alpha: 0.20), radius: 12, x: 0, y: 6)
                     Spacer().frame(height: 14)
-                    Text("冰霜随行").font(.system(size: 30, weight: .heavy)).foregroundColor(AppColor.ink).kerning(-0.5)
+                    Text("冰霜随行").font(.system(size: 30, weight: .heavy)).foregroundColor(AppColor.ink).kerned(-0.5)
                     Spacer().frame(height: 6)
                     Text("领克车主的高效随行车助\n车况、车控、签到与保养，一个 App 搞定").font(.system(size: 12.5)).foregroundColor(AppColor.sub).lineSpacing(3)
                     Spacer().frame(height: 18)

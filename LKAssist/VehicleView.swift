@@ -81,7 +81,7 @@ struct VehicleView: View {
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("MY LYNX & CO")
-                    .font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).kerning(1.5)
+                    .font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).kerned(1.5)
                 HStack(spacing: 3) {
                     Text(model.loggedIn ? "我的" + model.vehicle.model.replacingOccurrences(of: "我的", with: "") : "我的领克 01")
                         .font(.system(size: snow ? 30 : 22, weight: .heavy)).foregroundColor(AppColor.ink)
