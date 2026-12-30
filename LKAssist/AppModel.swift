@@ -186,12 +186,11 @@ final class AppModel: ObservableObject {
     }
 
     /// 停放时长：云端 parkTime → 最近一次行程结束时间 → 本地首次观察到停放的时间，依次兜底。
-    @MainActor
     var parkedDurationText: String? {
         if let d = extras.parkDuration, !d.isEmpty { return d }
         if vehicle.locked == false || extras.engineRunning { return nil }
         let nowMs = Date().timeIntervalSince1970 * 1000
-        let tripEnd = TripStore.shared.items.map { $0.endTimeMs }.filter { $0 > 0 && $0 < nowMs }.max() ?? 0
+        let tripEnd = min(TripEndCache.latestEndMs, nowMs)
         let start = tripEnd > 0 ? tripEnd : parkedSinceMs
         if start > 0 && start < nowMs { return formatParkDuration(nowMs - start) }
         return nil

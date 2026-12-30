@@ -40,6 +40,11 @@ struct TripItem: Identifiable, Equatable {
 
 // MARK: - API / parsing
 
+/// 最近一次行程结束时间（毫秒）缓存：TripStore 刷新时写入，供非隔离上下文（如组件快照）读取。
+enum TripEndCache {
+    static var latestEndMs: Double = 0
+}
+
 enum TripService {
     static let GRIC_HF = "https://gric-hf-api.geely.com"
     static let GRIC = "https://gric-api.geely.com"
@@ -254,6 +259,7 @@ final class TripStore: ObservableObject {
         do {
             let list = try await TripService.fetchTrips()
             items = list
+            TripEndCache.latestEndMs = list.map { $0.endTimeMs }.filter { $0 > 0 }.max() ?? 0
             loaded = true
             loading = false
             Task { await geocodeEnds() }
