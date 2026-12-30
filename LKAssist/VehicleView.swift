@@ -77,28 +77,46 @@ struct VehicleView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("MY LYNK & CO")
-                    .font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand).tracking(1.5)
-                Text(model.loggedIn ? "我的" + model.vehicle.model.replacingOccurrences(of: "我的", with: "") : "我的领克 01")
-                    .font(.system(size: 22, weight: .heavy)).foregroundColor(AppColor.ink)
-                Text(subtitle).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                Text("MY LYNX & CO")
+                    .font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).tracking(1.5)
+                HStack(spacing: 3) {
+                    Text(model.loggedIn ? "我的" + model.vehicle.model.replacingOccurrences(of: "我的", with: "") : "我的领克 01")
+                        .font(.system(size: snow ? 30 : 22, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Image(systemName: "chevron.down").font(.system(size: snow ? 15 : 12, weight: .bold)).foregroundColor(AppColor.sub)
+                }
+                Text(subtitle).font(.system(size: snow ? 11.5 : 10.5)).foregroundColor(AppColor.sub)
             }
             Spacer()
             Button { Task { await model.refreshCloud(loud: true, full: true) } } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold))
-                    .foregroundColor(AppColor.brand).frame(width: 38, height: 38).background(AppColor.card)
-                    .clipShape(Circle()).overlay(Circle().stroke(AppColor.border, lineWidth: 1))
+                    .foregroundColor(AppColor.brand).frame(width: snow ? 42 : 38, height: snow ? 42 : 38).background(AppColor.card)
+                    .clipShape(Circle()).overlay(Circle().stroke(AppColor.border.opacity(snow ? 0.6 : 1), lineWidth: 1))
+                    .shadow(color: snow ? Color(hex: 0x285288, alpha: 0.10) : Color.clear, radius: 8, x: 0, y: 3)
             }
             .disabled(model.syncing)
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
+        .padding(.horizontal, 20).padding(.top, snow ? 10 : 14).padding(.bottom, 10)
     }
 
     private var subtitle: String {
         if !model.loggedIn { return "示例数据 · 登录后同步你的爱车" }
         let v = model.vehicle
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        if snow {
+            var parts: [String] = []
+            if !v.plate.isEmpty { parts.append(v.plate) }
+            if v.locked == true {
+                parts.append(model.parkedDurationText.map { "已锁车 · 停放 \($0)" } ?? "已锁车 · 停放中")
+            } else if v.locked == false {
+                parts.append("未锁车")
+            } else {
+                parts.append("状态同步中")
+            }
+            return parts.joined(separator: " · ")
+        }
         let lock = v.locked == true ? "已锁车" : v.locked == false ? "未锁车" : "状态未知"
         return "\(lock) · \(timeAgo(v.updatedAt))更新 · 自动刷新中"
     }
@@ -134,43 +152,40 @@ struct VehicleView: View {
         .padding(11).background(AppColor.orangeBg).clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
+    private var vehiclePill: (text: String, color: Color, bg: Color) {
+        let v = model.vehicle
+        if model.syncError != nil && model.loggedIn { return ("缓存数据", AppColor.greenInk, AppColor.greenBg) }
+        if !model.loggedIn { return ("示例数据", AppColor.brand, AppColor.brandSoft) }
+        if v.locked == false { return ("未锁车", AppColor.orange, AppColor.orangeBg) }
+        if v.locked == true {
+            let text: String
+            if let p = model.parkedDurationText { text = "已锁车 · 停放 \(p)" } else { text = "已锁车 · 停放中" }
+            return (text, AppColor.greenInk, AppColor.greenBg)
+        }
+        return ("状态同步中", AppColor.sub, AppColor.slateBg)
+    }
+
     private var vehicleCard: some View {
-        AppCard(padding: 13, radius: 22) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.loggedIn ? "当前车辆状态" : "当前车辆状态 · 示例")
-                        .font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(model.vehicle.lockedText)
-                            .font(.system(size: 25, weight: .heavy))
-                            .foregroundColor(model.vehicle.locked == false ? AppColor.orange : AppColor.ink)
-                        if model.vehicle.locked == true {
-                            Text(model.extras.parkDuration.map { "· 停放中 · 停车 \($0)" } ?? "· 停放中")
-                                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.sub).lineLimit(1)
-                        }
-                    }
-                }
-                Spacer()
-                PillText(text: model.loggedIn ? (model.syncError != nil ? "缓存数据" : "实时车况") : "示例数据",
-                         color: model.loggedIn ? AppColor.greenInk : AppColor.brand,
-                         bg: model.loggedIn ? AppColor.greenBg : AppColor.brandSoft)
-            }
-            Spacer().frame(height: 7)
-            HStack(spacing: 7) {
-                Text(model.vehicle.plate.isEmpty ? "未绑定车牌" : model.vehicle.plate)
-                    .font(.system(size: 10, weight: .heavy)).foregroundColor(AppColor.ink)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 7))
-                Button { showVin = true } label: {
-                    HStack(spacing: 2) {
-                        Text("VIN \(maskVin(model.vehicle.vin))").font(.system(size: 10.5)).foregroundColor(AppColor.sub).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundColor(AppColor.sub)
-                    }
-                }
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        let v = model.vehicle
+        let pill = vehiclePill
+        return AppCard(padding: 14, radius: 22) {
+            HStack(spacing: 8) {
+                Text(v.plate.isEmpty ? "未绑定车牌" : v.plate)
+                    .font(.system(size: 11, weight: .heavy)).foregroundColor(AppColor.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(AppColor.bg).clipShape(Capsule())
+                Spacer(minLength: 4)
+                PillText(text: pill.text, color: pill.color, bg: pill.bg)
             }
             Car360View(vehicle: model.vehicle)
-            Text("拖动旋转 360°").font(.system(size: 10)).foregroundColor(AppColor.sub).frame(maxWidth: .infinity)
-            Spacer().frame(height: 6)
+            Text("左右拖动旋转 360°").font(.system(size: 10, weight: .semibold)).foregroundColor(AppColor.sub)
+                .padding(.horizontal, 11).padding(.vertical, 4)
+                .background(AppColor.bg.opacity(0.9)).clipShape(Capsule())
+                .frame(maxWidth: .infinity)
+            Spacer().frame(height: 8)
+            Divider().background(AppColor.line)
+            Spacer().frame(height: snow ? 9 : 6)
             actionRow
             if !model.lastControlTitle.isEmpty {
                 Text("最近车控：\(model.lastControlTitle) · \(model.lastControlResult)")
@@ -185,11 +200,12 @@ struct VehicleView: View {
         let lockAction: CommandAction = model.vehicle.locked == true ? CommandAction.unlock : CommandAction.lock
         let lockIcon = model.vehicle.locked == true ? "lock.fill" : "lock.open.fill"
         let lockTitle = model.vehicle.locked == true ? "已锁车" : (model.vehicle.locked == false ? "未锁车" : "锁车")
-        let lockWarn = model.vehicle.locked == false
+        // 高亮只表示「已解锁成功」的激活态；已锁车时按钮保持普通样式，不做高亮
+        let lockPrimary = model.vehicle.locked == false
         let engine = model.extras.engineRunning ? CommandAction.engineStop : CommandAction.engineStart
         let busy = model.commandInProgress
         return HStack(alignment: .top, spacing: 0) {
-            actionButton(lockIcon, lockTitle, primary: false, warn: lockWarn, busy: busy == lockAction) { trigger(lockAction) }
+            actionButton(lockIcon, lockTitle, primary: lockPrimary, warn: false, busy: busy == lockAction) { trigger(lockAction) }
             actionButton("speaker.wave.2.fill", "鸣笛", busy: busy == .horn) { trigger(.horn) }
             actionButton("lightbulb.fill", "闪灯", busy: busy == .light) { trigger(.light) }
             actionButton("light.beacon.max.fill", "鸣笛+闪灯", busy: busy == .both) { trigger(.both) }
@@ -199,19 +215,26 @@ struct VehicleView: View {
 
     private func actionButton(_ icon: String, _ title: String, primary: Bool = false, warn: Bool = false, busy: Bool = false, action: @escaping () -> Void) -> some View {
         let ink = AppTheme.isInk
-        let snow = AppTheme.style == "snow"
-        let circleBg: Color = warn ? AppColor.orangeBg : (primary ? AppColor.brand : (ink ? AppColor.bg : (snow ? AppColor.card : AppColor.brandSoft)))
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        let circleBg: Color = warn ? AppColor.orangeBg : (primary ? AppColor.brand : (ink ? AppColor.bg : (snow ? Color(hex: 0xF4F8FD) : AppColor.brandSoft)))
         let fg: Color = (primary || warn) ? (primary ? Color.white : AppColor.orange) : AppColor.brand
+        let size: CGFloat = ink ? 42 : (snow ? 43 : 44)
         return Button(action: action) {
-            VStack(spacing: 5) {
+            VStack(spacing: snow ? 4 : 5) {
                 ZStack {
                     if ink {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(busy ? (primary ? AppColor.brand : AppColor.bg) : circleBg)
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColor.border, lineWidth: primary ? 0 : 1))
-                            .frame(width: 42, height: 42)
+                            .frame(width: size, height: size)
+                    } else if snow && primary && !warn {
+                        Circle()
+                            .fill(LinearGradient(colors: [Color(hex: 0x5CA8FF), AppColor.brand], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: size, height: size)
+                            .shadow(color: AppColor.brand.opacity(0.32), radius: 7, x: 0, y: 4)
                     } else {
-                        Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : circleBg).frame(width: 44, height: 44)
+                        Circle().fill(busy ? (primary ? AppColor.brand : AppColor.brandSoft) : circleBg).frame(width: size, height: size)
+                            .overlay(Circle().stroke(snow && !primary && !warn ? Color(hex: 0xE9F0F8) : Color.clear, lineWidth: 1))
                     }
                     if busy {
                         ProgressView().progressViewStyle(CircularProgressViewStyle(tint: primary ? Color.white : AppColor.brand)).scaleEffect(0.8)
@@ -220,7 +243,7 @@ struct VehicleView: View {
                     }
                 }
                 Text(busy ? "执行中…" : title).font(.system(size: 10, weight: primary ? .bold : .semibold))
-                    .foregroundColor(primary ? AppColor.ink : (warn ? AppColor.orange : AppColor.text2)).lineLimit(1)
+                    .foregroundColor(primary ? (snow ? AppColor.brand : AppColor.ink) : (warn ? AppColor.orange : AppColor.text2)).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, ink ? 7 : 0)
@@ -298,7 +321,7 @@ struct VehicleView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                    Text(value).font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(value).font(.system(size: AppTheme.style == "snow" && !AppTheme.isDark ? 17 : 14, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1).minimumScaleFactor(0.65)
                     Text(sub).font(.system(size: 9)).foregroundColor(AppColor.sub).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)

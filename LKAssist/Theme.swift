@@ -16,7 +16,7 @@ enum AppColor {
         default: return Color(hex: AppTheme.isDark ? snowD : snowL)
         }
     }
-    static var bg: Color { pick(0xF2F5FA, 0x0B111B, 0x080B10, 0xEDF3FA, 0x08111D) }
+    static var bg: Color { pick(0xF4F7FB, 0x0B111B, 0x080B10, 0xEDF3FA, 0x08111D) }
     static var card: Color { pick(0xFFFFFF, 0x151C28, 0x161B23, 0xFFFFFF, 0x101B2B) }
     static var ink: Color { pick(0x0B1B2B, 0xFFFFFF, 0xF5F8FC, 0x0E2136, 0xF5FAFF) }
     static var text2: Color { pick(0x40566A, 0xDCE5F0, 0xCBD5E3, 0x3E556E, 0xDCE7F4) }
@@ -62,13 +62,16 @@ struct AppCard<Content: View>: View {
         self.content = content()
     }
     var body: some View {
-        let r = AppTheme.isInk ? radius : radius + 5
+        let r = AppTheme.isInk ? radius : radius + 6
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AppColor.card)
-            .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).stroke(AppColor.border.opacity(0.8), lineWidth: 1))
+            .clipShape(shape)
+            .overlay(shape.stroke(AppColor.border.opacity(snow ? 0.55 : 0.8), lineWidth: 1))
+            .shadow(color: snow ? Color(hex: 0x285288, alpha: 0.10) : Color.clear, radius: 9, x: 0, y: 4)
     }
 }
 
@@ -117,13 +120,13 @@ struct SoftButton: View {
     let action: () -> Void
     var bg: Color = AppColor.brandSoft
     var fg: Color = AppColor.brand
-    var height: CGFloat = 42
+    var height: CGFloat = 44
     var disabled: Bool = false
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 13, weight: .bold)).foregroundColor(fg)
                 .frame(maxWidth: .infinity).frame(height: height)
-                .background(bg).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(bg).clipShape(RoundedRectangle(cornerRadius: AppTheme.isInk ? 12 : 15, style: .continuous))
         }
         .disabled(disabled)
         .opacity(disabled ? 0.6 : 1)
@@ -136,14 +139,28 @@ struct PrimaryButton: View {
     var disabled: Bool = false
     var loading: Bool = false
     var body: some View {
+        let ink = AppTheme.isInk
+        let shape = RoundedRectangle(cornerRadius: ink ? 14 : 18, style: .continuous)
+        let active = !disabled && !loading
         Button(action: action) {
             HStack(spacing: 8) {
                 if loading { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(0.8) }
                 Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
             }
-            .frame(maxWidth: .infinity).frame(height: 46)
-            .background(disabled ? Color(hex: 0xC6D6E2) : AppColor.brand)
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .frame(maxWidth: .infinity).frame(height: 48)
+            .background(
+                Group {
+                    if !active {
+                        Color(hex: 0xC6D6E2)
+                    } else if ink {
+                        AppColor.brand
+                    } else {
+                        LinearGradient(colors: [Color(hex: 0x4F9EFF), AppColor.brand], startPoint: .leading, endPoint: .trailing)
+                    }
+                }
+            )
+            .clipShape(shape)
+            .shadow(color: (active && !ink) ? AppColor.brand.opacity(0.28) : Color.clear, radius: 10, x: 0, y: 5)
         }
         .disabled(disabled || loading)
     }
@@ -166,101 +183,54 @@ struct ToastView: View {
 
 struct AppearanceModeSheet: View {
     @Environment(\.presentationMode) var presentationMode
-    @AppStorage("appearance_mode") private var mode = "system"
     @AppStorage("ui_theme") private var uiTheme = "snow"
     private let themes: [(String, String, String)] = [
-        ("snow", "雪境", "浅色留白 · 苹果通透 + 数据环"),
-        ("ink", "墨夜", "石墨深色 · 方形车控磁贴"),
-        ("glacier", "冰川仪表", "深色车模卡 + 彩色 Bento")
-    ]
-    private let options: [(String, String, String, String)] = [
-        ("system", "跟随系统", "随手机系统自动切换日夜间", "circle.lefthalf.filled"),
-        ("light", "浅色模式", "始终使用浅色界面", "sun.max.fill"),
-        ("dark", "深色模式", "始终使用深色界面", "moon.fill")
+        ("snow", "雪境", "浅色留白 · 数据环 · 通透卡片"),
+        ("ink", "墨夜", "仪表舱深色 · 网格底 · 等宽数字"),
+        ("glacier", "冰川仪表", "深色车模卡 · 彩色 Bento 宫格"),
+        ("sky", "晴空", "浅蓝玻璃 · 参考版四页签布局")
     ]
     var body: some View {
+        let dark = uiTheme == "ink"
         ZStack {
             AppColor.bg.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("外观与主题").font(.system(size: 20, weight: .heavy)).foregroundColor(AppColor.ink)
-                            Text("三套界面主题自由切换，立即可用，无需重启 App").font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                            Text("APPEARANCE").font(.system(size: 9.5, weight: .heavy)).foregroundColor(AppColor.brand.opacity(0.82)).tracking(1.5)
+                            Text("外观与主题").font(.system(size: 23, weight: .heavy)).foregroundColor(AppColor.ink)
+                            Text("点击卡片立即切换，全局页面同步生效").font(.system(size: 11)).foregroundColor(AppColor.sub)
                         }
                         Spacer()
                         Button { presentationMode.wrappedValue.dismiss() } label: {
                             Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.ink)
-                                .frame(width: 34, height: 34).background(AppColor.card).clipShape(Circle())
+                                .frame(width: 36, height: 36).background(AppColor.card).clipShape(Circle())
                                 .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                         }
                     }
                     .padding(.top, 14)
-                    Text("界面主题").font(.system(size: 12, weight: .heavy)).foregroundColor(AppColor.ink).padding(.horizontal, 2)
-                    HStack(spacing: 8) {
-                        ForEach(Array(themes.enumerated()), id: \.offset) { _, t in
-                            let active = uiTheme == t.0
-                            let previewBg: Color = t.0 == "ink" ? Color(hex: 0x080B10) : (t.0 == "glacier" ? Color(hex: 0xEDF3FA) : Color(hex: 0xF2F5FA))
-                            let previewCard: Color = t.0 == "ink" ? Color(hex: 0x1D2531) : Color.white
-                            let previewAccent: Color = t.0 == "ink" ? Color(hex: 0x5AA7FF) : (t.0 == "glacier" ? Color(hex: 0x2F7CF3) : Color(hex: 0x2E7CF6))
-                            Button {
-                                uiTheme = t.0
-                                mode = t.0 == "ink" ? "dark" : "light"
-                            } label: {
-                                VStack(spacing: 6) {
-                                    VStack(spacing: 4) {
-                                        HStack(spacing: 4) {
-                                            RoundedRectangle(cornerRadius: 5).fill(previewCard).frame(height: 16)
-                                            RoundedRectangle(cornerRadius: 5).fill(previewAccent).frame(width: 16, height: 16)
-                                        }
-                                        HStack(spacing: 4) {
-                                            RoundedRectangle(cornerRadius: 4).fill(previewCard).frame(height: 12)
-                                            RoundedRectangle(cornerRadius: 4).fill(t.0 == "glacier" ? Color(hex: 0xD9ECFF) : previewCard).frame(height: 12)
-                                        }
+                    Text("选择主题").font(.system(size: 12, weight: .heavy)).foregroundColor(AppColor.ink).padding(.horizontal, 2).padding(.top, 6)
+                    VStack(spacing: 12) {
+                        ForEach(0..<((themes.count + 1) / 2), id: \.self) { row in
+                            HStack(spacing: 12) {
+                                ForEach(0..<2, id: \.self) { col in
+                                    let idx = row * 2 + col
+                                    if idx < themes.count {
+                                        let t = themes[idx]
+                                        ThemePickCard(theme: t, active: uiTheme == t.0, dark: dark) { uiTheme = t.0 }
+                                    } else {
+                                        Color.clear.frame(maxWidth: .infinity)
                                     }
-                                    .padding(6).frame(height: 48).background(previewBg).clipShape(RoundedRectangle(cornerRadius: 10))
-                                    Text(t.1).font(.system(size: 12, weight: .heavy)).foregroundColor(active ? AppColor.brand : AppColor.ink)
-                                    Text(t.2).font(.system(size: 8.2)).foregroundColor(AppColor.sub).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.75)
                                 }
-                                .padding(8).frame(maxWidth: .infinity)
-                                .background(active ? AppColor.brandSoft : AppColor.bg)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(active ? AppColor.brand : AppColor.border, lineWidth: active ? 1.4 : 1))
                             }
-                            .buttonStyle(PlainButtonStyle())
                         }
                     }
-                    Text("显示模式").font(.system(size: 12, weight: .heavy)).foregroundColor(AppColor.ink).padding(.horizontal, 2).padding(.top, 4)
-                    if uiTheme == "ink" {
-                        AppCard(padding: 14, radius: 18) {
-                            Text("墨夜主题为固定石墨深色界面；如需浅色界面，可切换到雪境或冰川仪表。")
-                                .font(.system(size: 11)).foregroundColor(AppColor.sub)
-                        }
-                    } else {
-                        AppCard(padding: 4, radius: 18) {
-                            VStack(spacing: 0) {
-                                ForEach(Array(options.enumerated()), id: \.offset) { idx, opt in
-                                    Button {
-                                        mode = opt.0
-                                    } label: {
-                                        HStack(spacing: 11) {
-                                            IconTile(systemName: opt.3, tint: mode == opt.0 ? AppColor.brand : AppColor.sub, bg: mode == opt.0 ? AppColor.brandSoft : AppColor.bg, size: 36)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(opt.1).font(.system(size: 13.5, weight: .heavy)).foregroundColor(AppColor.ink)
-                                                Text(opt.2).font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                                            }
-                                            Spacer()
-                                            if mode == opt.0 {
-                                                Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundColor(AppColor.brand)
-                                            }
-                                        }
-                                        .padding(.horizontal, 12).padding(.vertical, 11)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PlainButtonStyle())
-                                    if idx < options.count - 1 { Divider().padding(.leading, 59) }
-                                }
-                            }
+                    AppCard(padding: 13, radius: 16) {
+                        HStack(alignment: .top, spacing: 9) {
+                            IconTile(systemName: "info.circle.fill", tint: AppColor.brand, bg: AppColor.brandSoft, size: 32)
+                            Text("雪境 / 冰川仪表 / 晴空 为浅色界面，墨夜为深色界面。切换主题后立即生效，所有页面同步更新，无需重启 App。")
+                                .font(.system(size: 11)).foregroundColor(AppColor.sub).lineSpacing(3)
                         }
                     }
                 }
@@ -268,6 +238,246 @@ struct AppearanceModeSheet: View {
                 .padding(.bottom, 24)
             }
         }
+    }
+}
+
+// MARK: - 外观页大预览卡
+
+private struct ThemePickCard: View {
+    let theme: (String, String, String)
+    let active: Bool
+    let dark: Bool
+    let onSelect: () -> Void
+    var body: some View {
+        Button(action: onSelect) {
+            VStack(alignment: .leading, spacing: 9) {
+                ThemeMiniPreview(key: theme.0)
+                    .frame(height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(alignment: .topTrailing) {
+                        if active {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                                .frame(width: 22, height: 22).background(Circle().fill(Color(hex: 0x2E7CF6)))
+                                .offset(x: 5, y: -5)
+                        }
+                    }
+                HStack(spacing: 6) {
+                    Text(theme.1).font(.system(size: 13, weight: .heavy)).foregroundColor(dark ? Color(hex: 0xEAF2FC) : Color(hex: 0x1B2534))
+                    if active {
+                        Text("使用中").font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2E7CF6)))
+                    }
+                }
+                Text(theme.2).font(.system(size: 9.5)).foregroundColor(dark ? Color(hex: 0x8B9AAD) : Color(hex: 0x8A97A8)).lineSpacing(2)
+            }
+            .padding(10).frame(maxWidth: .infinity)
+            .background(dark ? Color(hex: 0x0E1219) : Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color(hex: 0x2E7CF6) : (dark ? Color.white.opacity(0.08) : Color.clear), lineWidth: 2))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// MARK: - 迷你主题预览
+
+struct ThemeMiniPreview: View {
+    let key: String
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            switch key {
+            case "ink": InkMiniPreview()
+            case "glacier": GlacierMiniPreview()
+            case "sky": SkyMiniPreview()
+            default: SnowMiniPreview()
+            }
+        }
+    }
+}
+
+private struct MiniHeader: View {
+    let title: String
+    let titleHex: Int
+    let chip: String
+    let chipBgHex: Int
+    let chipFgHex: Int
+    var mono = false
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 10, weight: .heavy, design: mono ? .monospaced : .default)).foregroundColor(Color(hex: titleHex))
+            Spacer()
+            Text(chip).font(.system(size: 7, weight: .bold)).foregroundColor(Color(hex: chipFgHex))
+                .padding(.horizontal, 5).padding(.vertical, 1.5)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: chipBgHex)))
+        }
+        .padding(.horizontal, 9).padding(.top, 8).padding(.bottom, 5)
+    }
+}
+
+private struct MiniDock: View {
+    let labels: [String]
+    let active: Int
+    let bg: Color
+    let normal: Color
+    let accent: Color
+    var topLine: Color? = nil
+    var topBorder: Color? = nil
+    var body: some View {
+        VStack(spacing: 0) {
+            if let tb = topBorder { tb.frame(height: 0.5) }
+            HStack(spacing: 0) {
+                ForEach(0..<labels.count, id: \.self) { i in
+                    VStack(spacing: 1) {
+                        if i == active, let tl = topLine { Rectangle().fill(tl).frame(width: 14, height: 1.5) }
+                        Text(labels[i]).font(.system(size: 6.5)).foregroundColor(i == active ? accent : normal)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.vertical, 2.5)
+        }
+        .background(bg)
+    }
+}
+
+private struct MiniBox: View {
+    let height: CGFloat
+    let bg: Color
+    var border: Color? = nil
+    var radius: CGFloat = 6
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius)
+            .fill(bg)
+            .overlay(border.map { RoundedRectangle(cornerRadius: radius).stroke($0, lineWidth: 1) })
+            .frame(height: height)
+    }
+}
+
+private struct SnowMiniPreview: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color(hex: 0xF2F7FE), Color(hex: 0xFBFDFF)], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 0) {
+                MiniHeader(title: "车况", titleHex: 0x1E3A5F, chip: "苏LB831X", chipBgHex: 0xE3EEFC, chipFgHex: 0x2E7CF6)
+                ZStack {
+                    Circle().stroke(Color(hex: 0xDCE9FA), lineWidth: 4.5)
+                    Circle().trim(from: 0, to: 0.62).stroke(Color(hex: 0x2E7CF6), style: StrokeStyle(lineWidth: 4.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Circle().fill(Color.white).frame(width: 22, height: 22)
+                    Text("62%").font(.system(size: 7, weight: .heavy)).foregroundColor(Color(hex: 0x2E7CF6))
+                }
+                .frame(width: 36, height: 36)
+                .padding(.vertical, 6)
+                HStack(spacing: 5) {
+                    MiniBox(height: 22, bg: .white, border: Color(hex: 0xE6EEF7)).frame(maxWidth: .infinity)
+                    MiniBox(height: 22, bg: .white, border: Color(hex: 0xE6EEF7)).frame(width: 40)
+                }
+                .padding(.horizontal, 9)
+                HStack(spacing: 5) {
+                    MiniBox(height: 14, bg: .white, border: Color(hex: 0xE6EEF7)).frame(maxWidth: .infinity)
+                    MiniBox(height: 14, bg: .white, border: Color(hex: 0xE6EEF7)).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                Spacer(minLength: 0)
+            }
+            MiniDock(labels: ["车况", "状态", "签到", "服务", "我的"], active: 0, bg: .white, normal: Color(hex: 0x9AA8BA), accent: Color(hex: 0x2E7CF6), topBorder: Color(hex: 0xEAF1F9))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xE3ECF6), lineWidth: 1))
+    }
+}
+
+private struct InkMiniPreview: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color(hex: 0x06080C)
+            GeometryReader { geo in
+                Path { p in
+                    var x: CGFloat = 14
+                    while x < geo.size.width { p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: geo.size.height)); x += 14 }
+                    var y: CGFloat = 14
+                    while y < geo.size.height { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: geo.size.width, y: y)); y += 14 }
+                }
+                .stroke(Color(hex: 0x5AA7FF).opacity(0.06), lineWidth: 1)
+            }
+            VStack(spacing: 0) {
+                MiniHeader(title: "CAR STATUS", titleHex: 0xEAF1FA, chip: "苏LB831X", chipBgHex: 0x131A24, chipFgHex: 0x5AA7FF, mono: true)
+                Text("FUEL 62% · 430km").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0x5AA7FF))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 9)
+                HStack(spacing: 5) {
+                    MiniBox(height: 26, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(maxWidth: .infinity)
+                    MiniBox(height: 26, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(width: 40)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                HStack(spacing: 5) {
+                    MiniBox(height: 16, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(maxWidth: .infinity)
+                    MiniBox(height: 16, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                HStack(spacing: 5) {
+                    MiniBox(height: 16, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(maxWidth: .infinity)
+                    MiniBox(height: 16, bg: Color(hex: 0x0E1219), border: Color.white.opacity(0.07), radius: 3).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                Spacer(minLength: 0)
+            }
+            MiniDock(labels: ["车况", "状态", "签到", "服务", "我的"], active: 0, bg: Color(hex: 0x0A0E14), normal: Color(hex: 0x4A5568), accent: Color(hex: 0x5AA7FF), topLine: Color(hex: 0x5AA7FF), topBorder: Color.white.opacity(0.07))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1C2430), lineWidth: 1))
+    }
+}
+
+private struct GlacierMiniPreview: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color(hex: 0xEDF3FA), Color(hex: 0xF7FAFD)], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 0) {
+                MiniHeader(title: "车辆状态", titleHex: 0x12233D, chip: "已驻车", chipBgHex: 0x12233D, chipFgHex: 0x8FC2FF)
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(LinearGradient(colors: [Color(hex: 0x12233D), Color(hex: 0x1D3B63)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(height: 42)
+                    .overlay(Text("LYNK & CO 01").font(.system(size: 8, weight: .bold)).foregroundColor(.white).tracking(1))
+                    .padding(.horizontal, 9)
+                HStack(spacing: 5) {
+                    MiniBox(height: 20, bg: Color(hex: 0xDDEBFF), radius: 5).frame(maxWidth: .infinity)
+                    MiniBox(height: 20, bg: Color(hex: 0xE4F6EC), radius: 5).frame(maxWidth: .infinity)
+                    MiniBox(height: 20, bg: Color(hex: 0xFFF1DE), radius: 5).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 6)
+                HStack(spacing: 5) {
+                    MiniBox(height: 18, bg: .white, border: Color(hex: 0xE4EDF7), radius: 5).frame(maxWidth: .infinity)
+                    MiniBox(height: 18, bg: .white, border: Color(hex: 0xE4EDF7), radius: 5).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                Spacer(minLength: 0)
+            }
+            MiniDock(labels: ["车况", "状态", "签到", "服务", "我的"], active: 0, bg: .white, normal: Color(hex: 0x9AA8BA), accent: Color(hex: 0x2F7CF3), topBorder: Color(hex: 0xE8EFF7))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xDFE9F4), lineWidth: 1))
+    }
+}
+
+private struct SkyMiniPreview: View {
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color(hex: 0xCFE4F7), Color(hex: 0xE8F2FB), Color(hex: 0xD8EAF9)], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 0) {
+                MiniHeader(title: "车况", titleHex: 0x0E3A5C, chip: "车况", chipBgHex: 0xFFFFFF, chipFgHex: 0x0F72AE)
+                MiniBox(height: 30, bg: .white.opacity(0.68), border: .white).frame(maxWidth: .infinity).padding(.horizontal, 9)
+                HStack(spacing: 5) {
+                    MiniBox(height: 18, bg: .white.opacity(0.68), border: .white).frame(maxWidth: .infinity)
+                    MiniBox(height: 18, bg: .white.opacity(0.68), border: .white).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                HStack(spacing: 5) {
+                    MiniBox(height: 18, bg: .white.opacity(0.68), border: .white).frame(maxWidth: .infinity)
+                    MiniBox(height: 18, bg: .white.opacity(0.68), border: .white).frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 9).padding(.top, 5)
+                Spacer(minLength: 0)
+            }
+            MiniDock(labels: ["车况", "用车", "签到", "我的"], active: 0, bg: .white.opacity(0.8), normal: Color(hex: 0x7E9AB2), accent: Color(hex: 0x0F72AE))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xC9DEF1), lineWidth: 1))
     }
 }
 

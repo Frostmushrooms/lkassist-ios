@@ -8,7 +8,6 @@ struct ProfileView: View {
     @State private var showVin = false
     @State private var showExport = false
     @State private var showAppearance = false
-    @AppStorage("appearance_mode") private var appearanceMode = "system"
     @AppStorage("ui_theme") private var uiTheme = "snow"
 
     var body: some View {
@@ -66,9 +65,9 @@ struct ProfileView: View {
                     .padding(.horizontal, 16)
 
                     HStack(spacing: 9) {
-                        statCard("连续签到", "\(model.streak) 天", "签到日历")
-                        statCard("车辆", "1 辆", model.vehicle.plate.isEmpty ? "我的爱车" : model.vehicle.plate)
-                        statCard("版本", AppVersionInfo.short, "构建 \(AppVersionInfo.build) · 冰霜随行")
+                        statCard("连续签到", "\(model.streak)", "天")
+                        statCard("累计签到", "\(model.signTotal)", "天")
+                        statCard("积分", "\(model.points)", "签到积分")
                     }
                     .padding(.horizontal, 16).padding(.top, 10)
                 } else {
@@ -144,7 +143,7 @@ struct ProfileView: View {
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "circle.lefthalf.filled", tint: AppColor.orange, bg: AppColor.orangeBg,
-                                        title: "外观与主题", subtitle: themeName + " · " + (uiTheme == "ink" ? "固定深色" : (appearanceMode == "dark" ? "深色模式" : (appearanceMode == "light" ? "浅色模式" : "跟随系统")))) {
+                                        title: "外观与主题", subtitle: themeName + (uiTheme == "ink" ? " · 固定深色" : " · 固定浅色")) {
                                 showAppearance = true
                             }
                             Divider().padding(.leading, 58)
@@ -198,6 +197,7 @@ struct ProfileView: View {
         switch uiTheme {
         case "ink": return "墨夜"
         case "glacier": return "冰川仪表"
+        case "sky": return "晴空"
         default: return "雪境"
         }
     }

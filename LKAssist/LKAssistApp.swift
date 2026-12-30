@@ -4,16 +4,11 @@ import SwiftUI
 struct LKAssistApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("appearance_mode") private var appearanceMode = "system"
     @AppStorage("ui_theme") private var uiTheme = "snow"
 
+    // 主题决定明暗：墨夜固定深色，雪境 / 冰川仪表固定浅色（显示模式开关已移除）
     private var preferredScheme: ColorScheme? {
-        if uiTheme == "ink" { return .dark }
-        switch appearanceMode {
-        case "light": return .light
-        case "dark": return .dark
-        default: return nil
-        }
+        uiTheme == "ink" ? .dark : .light
     }
 
     var body: some Scene {
@@ -39,16 +34,14 @@ struct LKAssistApp: App {
 
 
 struct ThemeHost<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("appearance_mode") private var appearanceMode = "system"
     @AppStorage("ui_theme") private var uiTheme = "snow"
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let dark = uiTheme == "ink" || appearanceMode == "dark" || (appearanceMode == "system" && colorScheme == .dark)
+        let dark = uiTheme == "ink"
         AppTheme.style = uiTheme
         AppTheme.isDark = dark
         return content()
-            .id("\(uiTheme)-\(appearanceMode)-\(dark)")
+            .id("\(uiTheme)-\(dark)")
     }
 }

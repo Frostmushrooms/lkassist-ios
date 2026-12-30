@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import Foundation
 import UIKit
 import Combine
@@ -70,17 +71,30 @@ enum TripService {
     }
     static func parsePoints(_ r: [String: Any]) -> [TripPoint] {
         let raw = (r["trackPoints"] as? [[String: Any]]) ?? (r["trackpoints"] as? [[String: Any]]) ?? []
+        let tripMars = (r["marsCoordinates"] as? Bool) ?? false
         var out: [TripPoint] = []
         for p in raw {
             guard let lat0 = dbl(p["latitude"] ?? p["lat"]), let lng0 = dbl(p["longitude"] ?? p["lng"]) else { continue }
             guard let c = normCoord(lat0, lng0) else { continue }
-            out.append(TripPoint(lat: c.0, lng: c.1, timeMs: ms(dbl(p["systemTime"] ?? p["time"]) ?? 0), speed: dbl(p["speed"]) ?? 0))
+            // 统一成高德 GCJ-02：marsCoordinates=true 已是 GCJ-02，不能再二次偏移；false 才是 WGS84
+            let mars = (p["marsCoordinates"] as? Bool) ?? tripMars
+            let g = mars ? c : TripMapCalc.wgs84ToGcj02(c.0, c.1)
+            out.append(TripPoint(lat: g.0, lng: g.1, timeMs: ms(dbl(p["systemTime"] ?? p["time"]) ?? 0), speed: dbl(p["speed"]) ?? 0))
         }
         return out
     }
     static func parseTrips(_ j: [String: Any]) -> [TripItem] {
+        func pick(_ o: [String: Any]) -> [[String: Any]]? {
+            for k in ["data", "rows", "records", "list", "content", "items", "result"] {
+                if let a = o[k] as? [[String: Any]] { return a }
+            }
+            return nil
+        }
         let dataObj = j["data"] as? [String: Any]
-        let arr = (dataObj?["data"] as? [[String: Any]]) ?? (j["data"] as? [[String: Any]]) ?? (j["rows"] as? [[String: Any]]) ?? []
+        var arr: [[String: Any]] = pick(j) ?? dataObj.flatMap { pick($0) } ?? []
+        if arr.isEmpty, let d = dataObj, let page = (d["page"] as? [String: Any]) ?? (d["pageInfo"] as? [String: Any]) {
+            arr = pick(page) ?? []
+        }
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.timeZone = TimeZone(identifier: "Asia/Shanghai")
@@ -140,18 +154,33 @@ enum TripService {
         f.timeZone = TimeZone(identifier: "Asia/Shanghai")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let end = Date()
-        let start = end.addingTimeInterval(-365 * 86400)
+        let start = end.addingTimeInterval(-3 * 365 * 86400)
         let body: [String: Any] = [
             "vin": Store.vin, "pageNum": 1, "pageSize": 30,
             "startTime": f.string(from: start), "endTime": f.string(from: end)
         ]
-        let txt = try await LynkClient.gricCall(method: "POST", base: GRIC_HF, path: "/ms-vehicle-trail/api/v1.0/journalLog/trip/listForPage", query: "", body: LynkClient.jsonString(body))
-        let j = LynkClient.json(txt)
-        let code = LynkClient.str(j, "code")
-        if !(code.isEmpty || code == "0" || code == "success") {
-            throw LynkError.message(LynkClient.msgOf(txt, j))
+        let bodyStr = LynkClient.jsonString(body)
+        let path = "/ms-vehicle-trail/api/v1.0/journalLog/trip/listForPage"
+        var lastJ: [String: Any] = [:]
+        var lastTxt = ""
+        var firstErr: Error? = nil
+        for base in [GRIC_HF, GRIC] {
+            do {
+                let txt = try await LynkClient.gricCall(method: "POST", base: base, path: path, query: "", body: bodyStr)
+                let j = LynkClient.json(txt)
+                let code = LynkClient.str(j, "code")
+                if code.isEmpty || code == "0" || code == "success" || code == "1000" {
+                    return parseTrips(j)
+                }
+                lastJ = j; lastTxt = txt
+            } catch {
+                if firstErr == nil { firstErr = error }
+            }
         }
-        return parseTrips(j)
+        if !lastJ.isEmpty {
+            throw LynkError.message(LynkClient.msgOf(lastTxt, lastJ))
+        }
+        throw firstErr ?? LynkError.message("行程读取失败")
     }
 
     static func fetchTrackPoints(trip: TripItem) async throws -> [TripPoint] {
@@ -165,7 +194,9 @@ enum TripService {
         for p in arr {
             guard let lat0 = dbl(p["latitude"]), let lng0 = dbl(p["longitude"]) else { continue }
             guard let c = normCoord(lat0, lng0) else { continue }
-            out.append(TripPoint(lat: c.0, lng: c.1, timeMs: dbl(p["systemTime"]) ?? 0, speed: dbl(p["speed"]) ?? 0))
+            let mars = (p["marsCoordinates"] as? Bool) ?? false
+            let g = mars ? c : TripMapCalc.wgs84ToGcj02(c.0, c.1)
+            out.append(TripPoint(lat: g.0, lng: g.1, timeMs: dbl(p["systemTime"]) ?? 0, speed: dbl(p["speed"]) ?? 0))
         }
         return out
     }
@@ -173,7 +204,7 @@ enum TripService {
     static func reverseGeocode(lat: Double, lng: Double) async -> String {
         let key = String(format: "%.4f,%.4f", lat, lng)
         if let cached = await TripGeoCache.shared.get(key) { return cached }
-        let urlStr = String(format: "https://restapi.amap.com/v3/geocode/regeo?key=%@&location=%.6f,%.6f&coordsys=gps&output=json&extensions=base", AMAP_KEY, lng, lat)
+        let urlStr = String(format: "https://restapi.amap.com/v3/geocode/regeo?key=%@&location=%.6f,%.6f&coordsys=gcj02&output=json&extensions=base", AMAP_KEY, lng, lat)
         guard let url = URL(string: urlStr) else { return "" }
         var req = URLRequest(url: url)
         req.timeoutInterval = 6
@@ -331,7 +362,8 @@ enum TripMapCalc {
     }
     static func viewport(points: [TripPoint]) -> Viewport? {
         if points.isEmpty { return nil }
-        let gcj = points.map { wgs84ToGcj02($0.lat, $0.lng) }
+        // 行程点解析时已统一为 GCJ-02，这里不再二次转换
+        let gcj = points.map { ($0.lat, $0.lng) }
         let minLat = gcj.map { $0.0 }.min() ?? 0, maxLat = gcj.map { $0.0 }.max() ?? 0
         let minLng = gcj.map { $0.1 }.min() ?? 0, maxLng = gcj.map { $0.1 }.max() ?? 0
         let cx = (minLng + maxLng) / 2, cy = (minLat + maxLat) / 2
@@ -351,10 +383,10 @@ enum TripMapCalc {
         return URL(string: s)
     }
     static func projectFraction(_ lat: Double, _ lng: Double, _ vp: Viewport) -> CGPoint {
-        let g = wgs84ToGcj02(lat, lng)
+        // lat/lng 已是 GCJ-02，直接投影避免二次偏移
         let world = 256.0 * pow(2.0, Double(vp.zoom))
-        let xf = 0.5 + (mercX(g.1) - mercX(vp.centerLng)) * world / width
-        let yf = 0.5 + (mercY(g.0) - mercY(vp.centerLat)) * world / height
+        let xf = 0.5 + (mercX(lng) - mercX(vp.centerLng)) * world / width
+        let yf = 0.5 + (mercY(lat) - mercY(vp.centerLat)) * world / height
         return CGPoint(x: xf, y: yf)
     }
 }
@@ -386,155 +418,207 @@ final class TripImageCache {
     }
 }
 
-// MARK: - Map views
+// MARK: - Map views（MapKit + 高德瓦片：原生缩放/拖动，底图与轨迹同一投影）
 
-struct TripMapCanvas: View {
+final class AmapTileOverlay: MKTileOverlay {
+    init() {
+        super.init(urlTemplate: "https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}")
+        canReplaceMapContent = true
+        minimumZ = 3
+        maximumZ = 18
+        tileSize = CGSize(width: 256, height: 256)
+    }
+
+    override func url(forTilePath path: MKTileOverlayPath) -> URL {
+        let n = ((abs(Int(path.x) + Int(path.y)) % 4) + 1)
+        let s = "https://webrd0\(n).is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=\(path.x)&y=\(path.y)&z=\(path.z)"
+        return URL(string: s) ?? URL(string: "https://webrd01.is.autonavi.com/")!
+    }
+}
+
+final class TripPointAnnotation: NSObject, MKAnnotation {
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+    @objc dynamic var title: String?
+    var kind: String = "start"
+
+    init(coordinate: CLLocationCoordinate2D, title: String, kind: String) {
+        self.coordinate = coordinate
+        self.title = title
+        self.kind = kind
+    }
+}
+
+final class TripMapController: ObservableObject {
+    weak var mapView: MKMapView?
+
+    /// 初始区域：按轨迹点包围盒留 45% 边距，与安卓瓦片地图视野接近
+    static func region(for points: [TripPoint]) -> MKCoordinateRegion {
+        let lats = points.map { $0.lat }
+        let lngs = points.map { $0.lng }
+        let minLat = lats.min() ?? 0, maxLat = lats.max() ?? 0
+        let minLng = lngs.min() ?? 0, maxLng = lngs.max() ?? 0
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
+        let latDelta = min(max((maxLat - minLat) * 1.45, 0.004), 60)
+        let lngDelta = min(max((maxLng - minLng) * 1.45, 0.004), 120)
+        return MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lngDelta))
+    }
+
+    func zoom(by factor: Double) {
+        guard let mv = mapView else { return }
+        var region = mv.region
+        region.span.latitudeDelta = min(60, max(0.0005, region.span.latitudeDelta * factor))
+        region.span.longitudeDelta = min(120, max(0.0005, region.span.longitudeDelta * factor))
+        mv.setRegion(region, animated: true)
+    }
+}
+
+struct AmapTripMapRepresentable: UIViewRepresentable {
     let trip: TripItem
-    let image: UIImage?
-    let vp: TripMapCalc.Viewport?
-    var zoom: CGFloat = 1
+    @ObservedObject var controller: TripMapController
 
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                if let img = image {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let mv = MKMapView(frame: .zero)
+        mv.delegate = context.coordinator
+        mv.isRotateEnabled = false
+        mv.isPitchEnabled = false
+        mv.showsCompass = false
+        mv.showsScale = false
+        mv.showsUserLocation = false
+        mv.overrideUserInterfaceStyle = .light
+        mv.pointOfInterestFilter = .excludingAll
+        let tile = AmapTileOverlay()
+        mv.addOverlay(tile)
+        controller.mapView = mv
+        context.coordinator.update(mapView: mv, trip: trip)
+        return mv
+    }
+
+    func updateUIView(_ uiView: MKMapView, context: Context) {
+        controller.mapView = uiView
+        context.coordinator.update(mapView: uiView, trip: trip)
+    }
+
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        private var renderedKey = ""
+
+        func update(mapView: MKMapView, trip: TripItem) {
+            let pts = trip.points
+            let first = pts.first
+            let last = pts.last
+            let mid = pts.count > 2 ? pts[pts.count / 2] : first
+            let key = "\(trip.id)-\(pts.count)-\(first?.lat ?? 0)-\(first?.lng ?? 0)-\(last?.lat ?? 0)-\(last?.lng ?? 0)-\(mid?.lat ?? 0)"
+            if key == renderedKey { return }
+            renderedKey = key
+            mapView.removeOverlays(mapView.overlays.filter { !($0 is AmapTileOverlay) })
+            mapView.removeAnnotations(mapView.annotations.filter { !($0 is MKUserLocation) })
+            guard pts.count >= 2 else {
+                if let p = pts.first {
+                    mapView.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng), latitudinalMeters: 1200, longitudinalMeters: 1200), animated: false)
                 }
-                Canvas { ctx, size in
-                    if image == nil {
-                        ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(AppColor.mapBg))
-                        for i in 1...5 {
-                            let x = size.width * CGFloat(i) / 6
-                            var p = Path()
-                            p.move(to: CGPoint(x: x, y: 0))
-                            p.addLine(to: CGPoint(x: x + size.width * 0.12, y: size.height))
-                            ctx.stroke(p, with: .color(Color(hex: 0xD7E5F0)), lineWidth: 2)
-                        }
-                    }
-                    guard let vp = vp, trip.points.count >= 2 else { return }
-                    let pts = trip.points.map { p in
-                        let f = TripMapCalc.projectFraction(p.lat, p.lng, vp)
-                        return CGPoint(x: f.x * size.width, y: f.y * size.height)
-                    }
-                    var path = Path()
-                    path.move(to: pts[0])
-                    for p in pts.dropFirst() { path.addLine(to: p) }
-                    let z = max(1, zoom)
-                    // 缩放反向补偿线宽，地图放大后路线仍然保持细线
-                    ctx.stroke(path, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 2.0 / z, lineCap: .round, lineJoin: .round))
-                    ctx.stroke(path, with: .color(Color(hex: 0x00BFA5)), style: StrokeStyle(lineWidth: 1.15 / z, lineCap: .round, lineJoin: .round))
-                    if let s = pts.first {
-                        let r = 7.0 / z
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - r, y: s.y - r, width: r * 2, height: r * 2)), with: .color(.white))
-                        let r2 = 5.0 / z
-                        ctx.fill(Path(ellipseIn: CGRect(x: s.x - r2, y: s.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(Color(hex: 0x00805A)))
-                        ctx.draw(Text("起").font(.system(size: 7.5 / z, weight: .bold)).foregroundColor(.white), at: s)
-                    }
-                    if let e = pts.last {
-                        let r = 7.0 / z
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - r, y: e.y - r, width: r * 2, height: r * 2)), with: .color(.white))
-                        let r2 = 5.0 / z
-                        ctx.fill(Path(ellipseIn: CGRect(x: e.x - r2, y: e.y - r2, width: r2 * 2, height: r2 * 2)), with: .color(Color(hex: 0xA55F00)))
-                        ctx.draw(Text("终").font(.system(size: 7.5 / z, weight: .bold)).foregroundColor(.white), at: e)
-                    }
-                }
-                if trip.points.count < 2 {
-                    Text("该行程暂无轨迹点").font(.system(size: 12)).foregroundColor(AppColor.sub)
-                }
-                if trip.routeLoading {
-                    HStack(spacing: 6) {
-                        ProgressView().scaleEffect(0.7)
-                        Text("正在获取轨迹…").font(.system(size: 11)).foregroundColor(AppColor.text2)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(AppColor.card.opacity(0.92)).clipShape(Capsule())
-                }
+                return
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            let coords = pts.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
+            let under = MKPolyline(coordinates: coords, count: coords.count)
+            under.title = "route-under"
+            let line = MKPolyline(coordinates: coords, count: coords.count)
+            line.title = "route"
+            mapView.addOverlay(under, level: .aboveLabels)
+            mapView.addOverlay(line, level: .aboveLabels)
+            let anns: [MKAnnotation] = [
+                TripPointAnnotation(coordinate: coords[0], title: "起", kind: "start"),
+                TripPointAnnotation(coordinate: coords[coords.count - 1], title: "终", kind: "end")
+            ]
+            mapView.addAnnotations(anns)
+            let region = TripMapController.region(for: pts)
+            mapView.setRegion(region, animated: false)
+            // 首次创建时地图可能还没完成布局，下一帧再按实际尺寸适配一次
+            DispatchQueue.main.async { [weak mapView] in
+                mapView?.setRegion(region, animated: false)
+            }
+        }
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let tile = overlay as? MKTileOverlay {
+                return MKTileOverlayRenderer(tileOverlay: tile)
+            }
+            if let line = overlay as? MKPolyline {
+                let r = MKPolylineRenderer(polyline: line)
+                if line.title == "route-under" {
+                    r.strokeColor = UIColor.white.withAlphaComponent(0.9)
+                    r.lineWidth = 7
+                } else {
+                    r.strokeColor = UIColor(red: 0, green: 0.749, blue: 0.647, alpha: 1)
+                    r.lineWidth = 4
+                }
+                r.lineCap = .round
+                r.lineJoin = .round
+                return r
+            }
+            return MKOverlayRenderer(overlay: overlay)
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let a = annotation as? TripPointAnnotation else { return nil }
+            let id = "tripPoint"
+            let view = (mapView.dequeueReusableAnnotationView(withIdentifier: id) as? MKMarkerAnnotationView)
+                ?? MKMarkerAnnotationView(annotation: a, reuseIdentifier: id)
+            view.annotation = a
+            view.glyphText = a.title
+            view.markerTintColor = a.kind == "start"
+                ? UIColor(red: 0.0, green: 0.502, blue: 0.353, alpha: 1.0)
+                : UIColor(red: 0.647, green: 0.373, blue: 0.0, alpha: 1.0)
+            view.displayPriority = .required
+            view.titleVisibility = .hidden
+            view.subtitleVisibility = .hidden
+            return view
         }
     }
 }
 
-struct ZoomableTripMap: View {
+struct TripTileMapView: View {
     let trip: TripItem
-    let image: UIImage?
-    let vp: TripMapCalc.Viewport?
     var allowFullscreen: Bool = true
     var onFullscreen: (() -> Void)? = nil
     var onClose: (() -> Void)? = nil
-    @State private var scale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var lastScale: CGFloat = 1
-    @State private var lastOffset: CGSize = .zero
-
-    private func clampOffset(_ o: CGSize, size: CGSize, s: CGFloat) -> CGSize {
-        let mx = max(0, (s - 1) * size.width / 2)
-        let my = max(0, (s - 1) * size.height / 2)
-        return CGSize(width: min(mx, max(-mx, o.width)), height: min(my, max(-my, o.height)))
-    }
-    private func zoom(_ delta: CGFloat, size: CGSize) {
-        let next = min(6, max(1, scale + delta))
-        scale = next
-        if next <= 1.001 {
-            offset = .zero; lastOffset = .zero
-        } else {
-            offset = clampOffset(offset, size: size, s: next)
-            lastOffset = offset
-        }
-        lastScale = next
-    }
+    @StateObject private var controller = TripMapController()
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                TripMapCanvas(trip: trip, image: image, vp: vp, zoom: scale)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .scaleEffect(scale)
-                    .offset(offset)
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { v in
-                                scale = min(6, max(1, lastScale * v))
-                                offset = clampOffset(offset, size: geo.size, s: scale)
-                            }
-                            .onEnded { _ in
-                                lastScale = scale
-                                offset = clampOffset(offset, size: geo.size, s: scale)
-                                lastOffset = offset
-                            }
-                            .simultaneously(with:
-                                DragGesture()
-                                    .onChanged { v in
-                                        let o = CGSize(width: lastOffset.width + v.translation.width, height: lastOffset.height + v.translation.height)
-                                        offset = clampOffset(o, size: geo.size, s: scale)
-                                    }
-                                    .onEnded { _ in lastOffset = offset }
-                            )
-                    )
-                VStack {
-                    HStack(spacing: 6) {
-                        Spacer()
-                        mapChip("－") { zoom(-0.5, size: geo.size) }
-                        mapChip("＋") { zoom(0.5, size: geo.size) }
-                        if allowFullscreen, let onFs = onFullscreen { mapChip("全屏") { onFs() } }
-                        if let onClose = onClose { mapChip("关闭") { onClose() } }
-                    }
-                    .padding(8)
+        ZStack {
+            AmapTripMapRepresentable(trip: trip, controller: controller)
+            VStack {
+                HStack(spacing: 6) {
                     Spacer()
-                    HStack {
-                        Text(scale > 1.01 ? String(format: "%.1f× · 拖动查看", scale) : "双指/按钮放大 · 拖动查看")
-                            .font(.system(size: 9)).foregroundColor(AppColor.text2)
-                            .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(AppColor.card.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 5))
-                        Spacer()
-                        Text("高德地图").font(.system(size: 8)).foregroundColor(Color(hex: 0x40566A).opacity(0.7))
-                    }
-                    .padding(6)
+                    mapChip("－") { controller.zoom(by: 2.0) }
+                    mapChip("＋") { controller.zoom(by: 0.5) }
+                    if allowFullscreen, let onFs = onFullscreen { mapChip("全屏") { onFs() } }
+                    if let onClose = onClose { mapChip("关闭") { onClose() } }
                 }
+                .padding(8)
+                Spacer()
+                HStack {
+                    Text("双指缩放 · 拖动平移")
+                        .font(.system(size: 9)).foregroundColor(AppColor.text2)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(AppColor.card.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 5))
+                    Spacer()
+                    Text("高德地图").font(.system(size: 8)).foregroundColor(Color(hex: 0x40566A).opacity(0.7))
+                }
+                .padding(6)
+            }
+            if trip.points.count < 2 && !trip.routeLoading {
+                Text("该行程暂无轨迹点").font(.system(size: 12)).foregroundColor(AppColor.sub)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(AppColor.card.opacity(0.9)).clipShape(Capsule())
+            }
+            if trip.routeLoading {
+                HStack(spacing: 6) {
+                    ProgressView().scaleEffect(0.7)
+                    Text("正在获取轨迹…").font(.system(size: 11)).foregroundColor(AppColor.text2)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(AppColor.card.opacity(0.92)).clipShape(Capsule())
             }
         }
     }
@@ -550,25 +634,15 @@ struct ZoomableTripMap: View {
 
 struct TripMapView: View {
     let trip: TripItem
-    @State private var image: UIImage?
-    @State private var vp: TripMapCalc.Viewport?
     @State private var showFull = false
-    private var taskKey: String { "\(trip.id)-\(trip.points.count)-\(trip.routeLoaded)" }
 
     var body: some View {
         ZStack {
-            ZoomableTripMap(trip: trip, image: image, vp: vp, allowFullscreen: true, onFullscreen: { showFull = true })
+            TripTileMapView(trip: trip, allowFullscreen: true, onFullscreen: { showFull = true })
         }
         .aspectRatio(750.0 / 440.0, contentMode: .fit)
         .background(AppColor.mapBg)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .task(id: taskKey) {
-            let v = TripMapCalc.viewport(points: trip.points)
-            vp = v
-            if let v = v, let url = TripMapCalc.staticMapURL(vp: v) {
-                image = await TripImageCache.shared.load(url.absoluteString)
-            }
-        }
         .fullScreenCover(isPresented: $showFull) {
             ZStack {
                 Color(hex: 0x0B1620).ignoresSafeArea()
@@ -578,7 +652,7 @@ struct TripMapView: View {
                         Spacer()
                     }
                     .padding(.horizontal, 14).padding(.top, 8)
-                    ZoomableTripMap(trip: trip, image: image, vp: vp, allowFullscreen: false, onClose: { showFull = false })
+                    TripTileMapView(trip: trip, allowFullscreen: false, onClose: { showFull = false })
                         .aspectRatio(750.0 / 440.0, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .padding(.horizontal, 10)

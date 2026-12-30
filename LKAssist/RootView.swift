@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage("ui_theme") private var uiTheme = "snow"
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -9,6 +10,10 @@ struct RootView: View {
             Group {
                 if !model.disclaimerOk {
                     DisclaimerView()
+                } else if uiTheme == "ink" {
+                    InkRootView()
+                } else if uiTheme == "sky" {
+                    SkyRootView()
                 } else {
                     ZStack(alignment: .bottom) {
                         Group {
@@ -60,48 +65,55 @@ struct RootView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 0) {
+        let snow = AppTheme.style == "snow" && !AppTheme.isDark
+        return HStack(spacing: 0) {
             tabButton(0, "车辆", "car.fill")
             tabButton(1, "状态", "gauge")
             Button {
                 model.selectedTab = 2
             } label: {
-                VStack(spacing: 2) {
+                VStack(spacing: 1) {
                     ZStack {
-                        Circle().fill(LinearGradient(colors: [AppColor.brand, Color(hex: 0x38A7E2)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 42, height: 42)
-                            .shadow(color: AppColor.brand.opacity(0.3), radius: 6, x: 0, y: 3)
-                        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                        Circle().fill(LinearGradient(colors: [Color(hex: 0x62ADFF), AppColor.brand], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 50, height: 50)
+                            .overlay(Circle().stroke(Color.white, lineWidth: 3))
+                            .shadow(color: AppColor.brand.opacity(snow ? 0.42 : 0.3), radius: 8, x: 0, y: 4)
+                        Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                     }
-                    Text("签到").font(.system(size: 9.5, weight: .semibold)).foregroundColor(model.selectedTab == 2 ? AppColor.brand : AppColor.sub)
+                    .offset(y: -5)
+                    Text("签到").font(.system(size: 9.5, weight: model.selectedTab == 2 ? .bold : .semibold))
+                        .foregroundColor(model.selectedTab == 2 ? AppColor.brand : AppColor.sub)
+                        .offset(y: -2)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity).frame(height: 64)
             }
             tabButton(3, "服务", "wrench.and.screwdriver.fill")
             tabButton(4, "我的", "person.fill")
         }
         .padding(.horizontal, 6)
-        .frame(height: 62)
-        .background(AppColor.card)
-        .clipShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 31, style: .continuous).stroke(AppColor.border.opacity(0.85), lineWidth: 1))
-        .shadow(color: Color.black.opacity(AppTheme.isDark ? 0.38 : 0.12), radius: 16, x: 0, y: 8)
+        .frame(height: 64)
+        .background(snow ? Color(hex: 0xFFFFFF, alpha: 0.95) : AppColor.card)
+        .clipShape(RoundedRectangle(cornerRadius: 33, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 33, style: .continuous).stroke(snow ? Color.white : AppColor.border.opacity(0.85), lineWidth: 1))
+        .shadow(color: Color.black.opacity(AppTheme.isDark ? 0.38 : 0.13), radius: 16, x: 0, y: 8)
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
     }
 
     private func tabButton(_ index: Int, _ title: String, _ icon: String) -> some View {
-        Button {
+        let active = model.selectedTab == index
+        return Button {
             model.selectedTab = index
         } label: {
             VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 18))
-                Text(title).font(.system(size: 9.5, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 19))
+                Text(title).font(.system(size: 9.5, weight: active ? .bold : .semibold))
             }
-            .foregroundColor(model.selectedTab == index ? AppColor.brand : AppColor.sub)
-            .frame(maxWidth: .infinity).frame(height: 47)
-            .background(model.selectedTab == index ? AppColor.brandSoft.opacity(0.85) : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .foregroundColor(active ? AppColor.brand : AppColor.sub)
+            .frame(maxWidth: .infinity).frame(height: 50)
+            .background(active ? AppColor.brandSoft.opacity(0.9) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(active ? RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppColor.brand.opacity(0.10), lineWidth: 1) : nil)
         }
     }
 }

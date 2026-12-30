@@ -45,7 +45,8 @@ struct StatusView: View {
                                 Text(v.lockedText).font(.system(size: 26, weight: .heavy))
                                     .foregroundColor(v.locked == false ? AppColor.orange : AppColor.ink)
                                 if v.locked == true {
-                                    Text("· 停放中").font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.sub)
+                                    Text(model.parkedDurationText.map { "· 停放 \($0)" } ?? "· 停放中")
+                                        .font(.system(size: 12.5, weight: .semibold)).foregroundColor(AppColor.sub).lineLimit(1)
                                 }
                             }
                             PillText(text: model.loggedIn ? "实时车况" : "示例数据",
@@ -53,10 +54,12 @@ struct StatusView: View {
                                      bg: model.loggedIn ? AppColor.greenBg : AppColor.brandSoft)
                         }
                         Spacer()
+                        // 锁车不是高亮态：只有已解锁（解锁成功）才用主题蓝高亮；已锁车用中性底色
                         ZStack {
-                            Circle().fill(AppColor.brand).frame(width: 50, height: 50)
+                            Circle().fill(v.locked == false ? AppColor.brand : AppColor.slateBg).frame(width: 50, height: 50)
                             Image(systemName: v.locked == false ? "lock.open.fill" : "lock.fill")
-                                .font(.system(size: 21, weight: .semibold)).foregroundColor(.white)
+                                .font(.system(size: 21, weight: .semibold))
+                                .foregroundColor(v.locked == false ? .white : AppColor.text2)
                         }
                     }
                     Spacer().frame(height: 11)
@@ -136,7 +139,7 @@ struct StatusView: View {
                         HStack {
                             Text("停车时长").font(.system(size: 11)).foregroundColor(AppColor.sub)
                             Spacer()
-                            Text(model.loggedIn ? (e.parkDuration ?? "暂无数据") : "示例数据")
+                            Text(model.loggedIn ? (model.parkedDurationText ?? "暂无数据") : "示例数据")
                                 .font(.system(size: 13.5, weight: .heavy)).foregroundColor(AppColor.ink)
                         }
                         if !model.flowText.isEmpty {

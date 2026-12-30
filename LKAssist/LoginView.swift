@@ -34,36 +34,29 @@ struct LoginView: View {
                                 .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
                                 .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
                         }
-                        Text("登录").font(.system(size: 14, weight: .bold)).foregroundColor(AppColor.text2)
                         Spacer()
                     }
-                    .padding(.top, 12)
+                    .padding(.top, 8)
+                    Spacer().frame(height: 4)
+                    Image("AppLogo")
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .shadow(color: Color(hex: 0x285288, alpha: 0.20), radius: 12, x: 0, y: 6)
                     Spacer().frame(height: 14)
-                    HStack(spacing: 11) {
-                        Image("AppLogo")
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("冰霜随行").font(.system(size: 19, weight: .heavy)).foregroundColor(AppColor.ink)
-                            Text("把爱车装进手机里").font(.system(size: 11)).foregroundColor(AppColor.sub)
-                        }
-                        Spacer()
-                    }
-                    Spacer().frame(height: 14)
-                    Text("登录你的\n领克账号").font(.system(size: 28, weight: .heavy)).foregroundColor(AppColor.ink).lineSpacing(2)
-                    Spacer().frame(height: 8)
-                    Text("登录后同步真实车辆状态，并解锁远程车控与自动签到。").font(.system(size: 12.5)).foregroundColor(AppColor.sub)
-                    Spacer().frame(height: 16)
+                    Text("冰霜随行").font(.system(size: 30, weight: .heavy)).foregroundColor(AppColor.ink).tracking(-0.5)
+                    Spacer().frame(height: 6)
+                    Text("领克车主的高效随行车助\n车况、车控、签到与保养，一个 App 搞定").font(.system(size: 12.5)).foregroundColor(AppColor.sub).lineSpacing(3)
+                    Spacer().frame(height: 18)
 
                     HStack(spacing: 4) {
                         modeButton("password", "密码登录")
                         modeButton("code", "验证码登录")
                     }
                     .padding(4)
-                    .background(AppColor.bg)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .background(Color(hex: 0xE9F0F7))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Spacer().frame(height: 12)
 
                     AppCard(padding: 15, radius: 22) {

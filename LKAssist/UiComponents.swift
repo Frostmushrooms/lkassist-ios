@@ -23,10 +23,10 @@ struct PageTitleBlock: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(kicker)
                 .font(.system(size: 9.5, weight: .heavy))
-                .foregroundColor(AppColor.brand)
+                .foregroundColor(AppColor.brand.opacity(0.82))
                 .tracking(1.5)
-            Text(title).font(.system(size: 25, weight: .heavy)).foregroundColor(AppColor.ink)
-            Text(subtitle).font(.system(size: 12)).foregroundColor(AppColor.sub)
+            Text(title).font(.system(size: AppTheme.style == "snow" && !AppTheme.isDark ? 30 : 25, weight: .heavy)).foregroundColor(AppColor.ink)
+            Text(subtitle).font(.system(size: 11.5)).foregroundColor(AppColor.sub)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

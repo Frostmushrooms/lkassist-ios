@@ -32,7 +32,7 @@ extension AppModel {
         snap.latitude = logged ? e.latitude : nil
         snap.longitude = logged ? e.longitude : nil
         snap.parkAddress = e.locationAddress?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        snap.parkDuration = logged ? (e.parkDuration ?? "--") : "--"
+        snap.parkDuration = logged ? (parkedDurationText ?? "--") : "--"
         snap.parkBattery = e.battery ?? "-- V"
         snap.parkSub = logged ? (v.locked == true ? "车辆已锁车 · 停放中" : (v.locked == false ? "车辆未锁车 · 停放中" : "车辆状态未知")) : "未登录"
 

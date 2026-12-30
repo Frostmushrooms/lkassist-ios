@@ -91,6 +91,18 @@ enum CommandAction: String, CaseIterable {
     var needsConfirm: Bool { self == .unlock || self == .engineStart }
 }
 
+/// 将毫秒差格式化为「x天x小时 / x小时x分 / x分钟」。
+func formatParkDuration(_ diffMs: Double) -> String? {
+    guard diffMs >= 0, diffMs.isFinite else { return nil }
+    let totalMin = Int(diffMs / 60000)
+    let days = totalMin / 1440
+    let hours = (totalMin % 1440) / 60
+    let mins = totalMin % 60
+    if days > 0 { return "\(days)天\(hours)小时" }
+    if hours > 0 { return "\(hours)小时\(mins)分" }
+    return "\(mins)分钟"
+}
+
 struct VehicleExtras {
     var tyre: String?
     var battery: String?
@@ -123,6 +135,7 @@ struct VehicleExtras {
     var coolantLevel: String?
     var oilPressure: String?
     var parkDuration: String?
+    var parkStartMs: Double?
     var updatedText: String?
     var engineRunning: Bool = false
 
@@ -288,15 +301,26 @@ struct VehicleExtras {
         out.coolantLevel = health(findValue(root, aliases: ["enginecoolantlevelstatus", "coolantlevelstatus", "coolantlevel"]), warn: "液位低")
         out.oilPressure = health(findValue(root, aliases: ["engineoilpressurewarning", "engineoilpressurestatus", "oilpressurewarning", "oilpressurestatus", "oilpressure"]), warn: "压力警告")
 
-        if let t = rawText(basic, "parkTime").flatMap({ Double($0) }) {
-            var ms = t
-            if ms > 0 && ms < 100_000_000_000 { ms *= 1000 }
-            if ms >= 946_684_800_000 {
-                let diff = Date().timeIntervalSince1970 * 1000 - ms
-                if diff >= 0 {
-                    let totalMin = Int(diff / 60000)
-                    let days = totalMin / 1440, hours = (totalMin % 1440) / 60, mins = totalMin % 60
-                    out.parkDuration = days > 0 ? "\(days)天\(hours)小时" : hours > 0 ? "\(hours)小时\(mins)分" : "\(mins)分钟"
+        // 停放时长：basic.parkTime（毫秒或秒时间戳）；部分车辆该字段为空，则在全量 JSON 中宽松查找
+        let parkRaw = rawText(basic, "parkTime") ?? primitive(findValue(root, aliases: ["parktime", "parkstarttime", "parkedtime", "parktimestamp"]))
+        if let raw = parkRaw {
+            var ms: Double? = Double(raw)
+            if ms == nil && raw.contains("-") {
+                let pf = DateFormatter()
+                pf.locale = Locale(identifier: "en_US_POSIX")
+                pf.timeZone = TimeZone(identifier: "Asia/Shanghai")
+                for fmt in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss"] {
+                    pf.dateFormat = fmt
+                    if let d = pf.date(from: raw) { ms = d.timeIntervalSince1970 * 1000; break }
+                }
+            }
+            if var t = ms {
+                if t > 0 && t < 100_000_000_000 { t *= 1000 }
+                let nowMs = Date().timeIntervalSince1970 * 1000
+                if t >= 946_684_800_000 && t <= nowMs + 86_400_000 {
+                    out.parkStartMs = t
+                    let diff = nowMs - t
+                    if diff >= 0 { out.parkDuration = formatParkDuration(diff) }
                 }
             }
         }

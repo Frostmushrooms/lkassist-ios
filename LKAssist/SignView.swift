@@ -16,14 +16,8 @@ struct SignView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("签到").font(.system(size: 25, weight: .heavy)).foregroundColor(AppColor.ink)
-                        Text("每日签到 · 连续签到 · 积分与 CO币").font(.system(size: 12)).foregroundColor(AppColor.sub)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
+                PageTitleBlock(kicker: "DAILY CHECK-IN", title: "签到", subtitle: "领克 App 每日签到 · 自动签到与分析")
+                    .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
 
                 if !model.loggedIn {
                     HStack(spacing: 9) {
@@ -40,34 +34,50 @@ struct SignView: View {
                     .padding(.horizontal, 16).padding(.bottom, 8)
                 }
 
-                AppCard(padding: 16, radius: 22) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.signedToday ? "今日已签到" : "今日未签到")
-                                .font(.system(size: 22, weight: .heavy))
-                                .foregroundColor(model.signedToday ? AppColor.greenInk : AppColor.ink)
-                            Text(model.loggedIn ? "连续签到 \(model.streak) 天 · 累计 \(model.signTotal) 天" : "登录后查看真实连续签到天数")
-                                .font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+                AppCard(padding: 17, radius: 22) {
+                    let weekly = min(7, max(model.streak, model.signedToday ? 1 : 0))
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("连续签到").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text("\(model.loggedIn ? model.streak : 6)").font(.system(size: 46, weight: .heavy)).foregroundColor(AppColor.ink).tracking(-1)
+                                Text("天").font(.system(size: 15, weight: .bold)).foregroundColor(AppColor.text2)
+                            }
+                            HStack(spacing: 5) {
+                                Image(systemName: model.signedToday ? "checkmark" : "clock").font(.system(size: 11, weight: .bold))
+                                Text(model.signedToday ? "今日已签到" : "今日未签到").font(.system(size: 11, weight: .bold))
+                            }
+                            .foregroundColor(model.signedToday ? AppColor.greenInk : AppColor.orange)
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(model.signedToday ? AppColor.greenBg : AppColor.orangeBg).clipShape(Capsule())
                         }
                         Spacer()
                         ZStack {
-                            Circle().fill(model.signedToday ? AppColor.greenBg : AppColor.brandSoft).frame(width: 52, height: 52)
-                            Image(systemName: model.signedToday ? "checkmark.seal.fill" : "checkmark.circle.fill")
-                                .font(.system(size: 26)).foregroundColor(model.signedToday ? AppColor.greenInk : AppColor.brand)
+                            Circle().stroke(AppColor.track, lineWidth: 8).frame(width: 94, height: 94)
+                            Circle().trim(from: 0, to: CGFloat(weekly) / 7)
+                                .stroke(LinearGradient(colors: [AppColor.brand, Color(hex: 0x62ADFF)], startPoint: .leading, endPoint: .trailing), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                .frame(width: 94, height: 94).rotationEffect(.degrees(-90))
+                            VStack(spacing: 1) {
+                                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                                    Text("\(weekly)").font(.system(size: 21, weight: .heavy)).foregroundColor(AppColor.ink)
+                                    Text("/7").font(.system(size: 10, weight: .bold)).foregroundColor(AppColor.sub)
+                                }
+                                Text("本周").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                            }
                         }
                     }
                     Spacer().frame(height: 13)
-                    Divider()
+                    Divider().background(AppColor.line)
                     Spacer().frame(height: 11)
                     HStack(spacing: 0) {
+                        stat("累计签到", model.loggedIn ? "\(model.signTotal)" : "21", unit: "天")
                         stat("积分", "\(model.loggedIn ? model.points : 1260)")
                         stat("CO币", "\(model.loggedIn ? model.coCoins : 3280)")
-                        stat("连续天数", "\(model.loggedIn ? model.streak : 6)")
                     }
                     Spacer().frame(height: 13)
-                    PrimaryButton(title: model.signedToday ? "今日已签到" : (model.signing ? "签到中…" : "立即签到"),
+                    PrimaryButton(title: model.signedToday ? "再次签到并查询" : (model.signing ? "签到中…" : "立即签到"),
                                   action: { Task { await model.signNow() } },
-                                  disabled: !model.loggedIn || model.signedToday || model.signing,
+                                  disabled: !model.loggedIn || model.signing,
                                   loading: model.signing)
                 }
                 .padding(.horizontal, 16)
@@ -121,9 +131,12 @@ struct SignView: View {
         .background(AppColor.bg.ignoresSafeArea())
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.system(size: 17, weight: .heavy)).foregroundColor(AppColor.ink)
+    private func stat(_ title: String, _ value: String, unit: String = "") -> some View {
+        VStack(spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(value).font(.system(size: 18, weight: .heavy)).foregroundColor(AppColor.ink)
+                if !unit.isEmpty { Text(unit).font(.system(size: 9.5)).foregroundColor(AppColor.sub) }
+            }
             Text(title).font(.system(size: 10)).foregroundColor(AppColor.sub)
         }
         .frame(maxWidth: .infinity)

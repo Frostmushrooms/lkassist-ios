@@ -31,6 +31,7 @@ enum Store {
     static var lockState: String { get { d.string(forKey: "lock_state") ?? "" } set { d.set(newValue, forKey: "lock_state") } }
     static var updatedAt: Double { get { d.double(forKey: "updated_at") } set { d.set(newValue, forKey: "updated_at") } }
     static var statusJson: String { get { d.string(forKey: "status_json") ?? "" } set { d.set(newValue, forKey: "status_json") } }
+    static var parkedSinceMs: Double { get { d.double(forKey: "parked_since") } set { d.set(newValue, forKey: "parked_since") } }
     static var flowText: String { get { d.string(forKey: "flow_text") ?? "" } set { d.set(newValue, forKey: "flow_text") } }
     static var maintOfficialDate: String { get { d.string(forKey: "maint_official_date") ?? "" } set { d.set(newValue, forKey: "maint_official_date") } }
     static var maintOfficialKm: Int { get { d.object(forKey: "maint_official_km") as? Int ?? -1 } set { d.set(newValue, forKey: "maint_official_km") } }
@@ -51,6 +52,21 @@ enum Store {
     static var autoSign: Bool { get { d.object(forKey: "auto_sign") as? Bool ?? true } set { d.set(newValue, forKey: "auto_sign") } }
     static var autoSignTime: String { get { d.string(forKey: "auto_sign_time") ?? "07:30" } set { d.set(newValue, forKey: "auto_sign_time") } }
     static var autoShare: Bool { get { d.object(forKey: "auto_share") as? Bool ?? true } set { d.set(newValue, forKey: "auto_share") } }
+    static var signEnergy: Int { get { d.integer(forKey: "sign_energy") } set { d.set(newValue, forKey: "sign_energy") } }
+    static var signEnergyLevel: String { get { d.string(forKey: "sign_energy_level") ?? "" } set { d.set(newValue, forKey: "sign_energy_level") } }
+    static var signCardNumber: Int { get { d.integer(forKey: "sign_card_number") } set { d.set(newValue, forKey: "sign_card_number") } }
+    static var signCoPoints: Int { get { d.integer(forKey: "sign_co_points") } set { d.set(newValue, forKey: "sign_co_points") } }
+    static var signMonthKey: String { get { d.string(forKey: "sign_month_key") ?? "" } set { d.set(newValue, forKey: "sign_month_key") } }
+    static var signMonthSigned: String { get { d.string(forKey: "sign_month_signed") ?? "" } set { d.set(newValue, forKey: "sign_month_signed") } }
+    static var signLogJson: String { get { d.string(forKey: "sign_log") ?? "[]" } set { d.set(newValue, forKey: "sign_log") } }
+    static var autoShareLove: Bool { get { d.object(forKey: "auto_share_love") as? Bool ?? false } set { d.set(newValue, forKey: "auto_share_love") } }
+    static var autoComment: Bool { get { d.object(forKey: "auto_comment") as? Bool ?? false } set { d.set(newValue, forKey: "auto_comment") } }
+    static var communityAutoTime: String { get { d.string(forKey: "community_auto_time") ?? "09:20" } set { d.set(newValue, forKey: "community_auto_time") } }
+    static var commentPool: String { get { d.string(forKey: "comment_pool") ?? "" } set { d.set(newValue, forKey: "comment_pool") } }
+    static var lastShareDate: String { get { d.string(forKey: "last_share_date") ?? "" } set { d.set(newValue, forKey: "last_share_date") } }
+    static var lastShareMessage: String { get { d.string(forKey: "last_share_message") ?? "" } set { d.set(newValue, forKey: "last_share_message") } }
+    static var lastCommentDate: String { get { d.string(forKey: "last_comment_date") ?? "" } set { d.set(newValue, forKey: "last_comment_date") } }
+    static var lastCommentMessage: String { get { d.string(forKey: "last_comment_message") ?? "" } set { d.set(newValue, forKey: "last_comment_message") } }
     static var maintLastKm: Int { get { d.object(forKey: "maint_last_km") as? Int ?? -1 } set { d.set(newValue, forKey: "maint_last_km") } }
     static var maintLastDate: String { get { d.string(forKey: "maint_last_date") ?? "" } set { d.set(newValue, forKey: "maint_last_date") } }
     static var maintCycleKm: Int { get { d.object(forKey: "maint_cycle_km") as? Int ?? 10000 } set { d.set(newValue, forKey: "maint_cycle_km") } }
@@ -855,10 +871,15 @@ enum LynkClient {
         if signed {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
             Store.signedDate = f.string(from: Date())
+            markSignedToday()
         }
         if let n = data["continueDays"] as? NSNumber { Store.streak = n.intValue }
-        else if let n = data["continuousDays"] as? NSNumber { Store.streak = n.intValue }
-        if let n = data["totalSignDays"] as? NSNumber { Store.total = n.intValue }
+        else if let n = (data["continuousDays"] as? NSNumber) ?? (data["continueSignDays"] as? NSNumber) { Store.streak = n.intValue }
+        // 部分账号接口不返回累计天数（或返回 0）：保留本地累计值，并至少不少于连续天数
+        let totalKeys = ["totalSignDays", "signTotal", "totalDays", "signDays", "totalSignCount", "signCount", "accumulateDays"]
+        let serverTotal = totalKeys.compactMap { data[$0] as? NSNumber }.map { $0.intValue }.max() ?? 0
+        if serverTotal > 0 { Store.total = serverTotal }
+        else if Store.total <= 0 && Store.streak > 0 { Store.total = Store.streak }
         if let n = (data["points"] as? NSNumber) ?? (data["totalPoints"] as? NSNumber) { Store.points = n.intValue }
         do {
             let rTxt = try await nativeGw(method: "GET", path: "/up/api/v1/userReward/getContinueDaysAndSignCard", body: nil)
@@ -889,11 +910,433 @@ enum LynkClient {
             Store.signedToday = true
             Store.signedDate = f.string(from: Date())
             Store.streak += 1
-            Store.total += 1
+            Store.total = max(Store.total + 1, Store.streak)
+            markSignedToday()
+            appendSignLog("每日签到", "签到成功 · 连续 \(Store.streak) 天", true)
             _ = try? await signInfo()
             return (true, "签到成功")
         } catch {
             return (false, error.localizedDescription)
+        }
+    }
+
+    // MARK: - 晴空：签到概览 / 补签 / 社区任务（随机评论 · 分享热爱 · 文案池）
+    static func todayYmd() -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return f.string(from: Date())
+    }
+
+    static let defaultCommentPool: [String] = [
+        "拍得真不错，领克的颜值和质感一直很能打。",
+        "细节体验写得很真实，感谢车友分享！",
+        "分享很用心，给领克车主点赞！",
+        "实用分享已收藏，祝一路平安顺畅！",
+        "领克设计质感在线，日常出行好伙伴！",
+        "写得太到位了，看完很有共鸣。"
+    ]
+
+    static func commentPoolLines() -> [String] {
+        let raw = Store.commentPool
+        let lines = raw.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return lines.isEmpty ? defaultCommentPool : lines
+    }
+
+    static func randomCommentContent() -> String {
+        let lines = commentPoolLines()
+        return lines.randomElement() ?? defaultCommentPool[0]
+    }
+
+    static func appendSignLog(_ title: String, _ summary: String, _ ok: Bool) {
+        var arr: [[String: Any]] = []
+        if let d = Store.signLogJson.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {
+            arr = j
+        }
+        arr.insert(["title": title, "summary": summary, "ok": ok, "time": Date().timeIntervalSince1970 * 1000], at: 0)
+        if arr.count > 40 { arr = Array(arr.prefix(40)) }
+        if let d = try? JSONSerialization.data(withJSONObject: arr), let str = String(data: d, encoding: .utf8) {
+            Store.signLogJson = str
+        }
+    }
+
+    static func markSignedToday() {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        let ymd = f.string(from: Date())
+        let mk = String(ymd.prefix(7))
+        if Store.signMonthKey != mk {
+            Store.signMonthKey = mk
+            Store.signMonthSigned = ymd
+        } else {
+            var set = Set(Store.signMonthSigned.split(separator: ",").map(String.init))
+            set.insert(ymd)
+            Store.signMonthSigned = set.sorted().joined(separator: ",")
+        }
+    }
+
+    static func nativeOk(_ j: [String: Any]) -> Bool {
+        let c = str(j, "code").lowercased()
+        return c == "200" || c == "0" || c == "success"
+    }
+
+    static func nativeMessage(_ j: [String: Any]) -> String {
+        let m = str(j, "message")
+        return m.isEmpty ? str(j, "msg") : m
+    }
+
+    static func optInt(_ v: Any?, _ fallback: Int = -1) -> Int {
+        if let n = v as? NSNumber { return n.intValue }
+        if let s = v as? String, let i = Int(s.trimmingCharacters(in: .whitespaces)) { return i }
+        return fallback
+    }
+
+    /// 探索/社区接口使用的 App 原生签名请求（H5 Origin 头，JSON Content-Type）。
+    static func gatewaySigned(_ method: String, _ path: String, query: [String: String] = [:], body: String? = nil, extraHeaders: [String: String] = [:]) async throws -> String {
+        let accept = "application/json; charset=utf-8"
+        let contentType = "application/json; charset=utf-8"
+        let signed: [String: String] = ["x-ca-key": APP_KEY, "x-ca-nonce": UUID().uuidString, "x-ca-timestamp": String(Int64(Date().timeIntervalSince1970 * 1000))]
+        let date = gmtDate()
+        let bodyMd5 = (body != nil && !(body ?? "").isEmpty) ? md5B64(body!) : ""
+        var sb = "\(method.uppercased())\n\(accept)\n\(bodyMd5)\n\(contentType)\n\(date)\n"
+        for k in signed.keys.sorted() { sb += "\(k):\(signed[k] ?? "")\n" }
+        sb += path
+        let rawQ = query.keys.sorted().map { "\($0)=\(query[$0] ?? "")" }.joined(separator: "&")
+        if !rawQ.isEmpty { sb += "?" + rawQ }
+        var h = signed
+        h["x-ca-signature"] = hmacB64(APP_SECRET, sb)
+        h["x-ca-signature-headers"] = "x-ca-nonce,x-ca-key,x-ca-timestamp"
+        h["date"] = date; h["accept"] = accept; h["content-type"] = contentType
+        if !bodyMd5.isEmpty { h["content-md5"] = bodyMd5 }
+        h["token"] = centerBearer()
+        h["ca_version"] = "1"; h["x-requiretoken"] = "false"; h["User-Agent"] = UA
+        for (k, v) in deviceHeaders() { h[k] = v }
+        h["Origin"] = "https://h5.lynkco.cn"; h["Referer"] = "https://h5.lynkco.cn/"
+        for (k, v) in extraHeaders { h[k] = v }
+        let qs = query.keys.sorted().map { "\($0)=\(enc(query[$0] ?? ""))" }.joined(separator: "&")
+        return try await rawHttpThrow(method, NATIVE_BASE + path + (qs.isEmpty ? "" : "?\(qs)"), h, body)
+    }
+
+    static func getShareCodeSigned(_ path: String, extraHeaders: [String: String]) async throws -> String {
+        let accept = "application/json; charset=utf-8"
+        let contentType = "application/x-www-form-urlencoded; charset=utf-8"
+        let signed: [String: String] = ["x-ca-key": APP_KEY, "x-ca-nonce": UUID().uuidString, "x-ca-timestamp": String(Int64(Date().timeIntervalSince1970 * 1000))]
+        let date = gmtDate()
+        var sb = "GET\n\(accept)\n\n\(contentType)\n\(date)\n"
+        for k in signed.keys.sorted() { sb += "\(k):\(signed[k] ?? "")\n" }
+        sb += path
+        var h = signed
+        h["x-ca-signature"] = hmacB64(APP_SECRET, sb)
+        h["x-ca-signature-headers"] = "x-ca-nonce,x-ca-key,x-ca-timestamp"
+        h["date"] = date; h["accept"] = accept; h["content-type"] = contentType
+        let tok = centerBearer()
+        h["token"] = tok; h["svcsid"] = tok; h["ca_version"] = "1"
+        h["appversion"] = "4.3.1"; h["appVersionCode"] = "4.3.1"; h["appVersionName"] = "4.3.1"; h["publicPlatform"] = "ios"
+        h["User-Agent"] = UA
+        for (k, v) in deviceHeaders() { h[k] = v }
+        for (k, v) in extraHeaders { h[k] = v }
+        return try await rawHttpThrow("GET", NATIVE_BASE + path, h, nil)
+    }
+
+    static func collectSigned(_ node: Any?, _ out: inout Set<String>) {
+        if let o = node as? [String: Any] {
+            let date = (o["date"] as? String) ?? ""
+            let st = optInt(o["signStatus"] ?? o["sign_status"], -1)
+            if !date.isEmpty && st == 1 { out.insert(date) }
+            for (k, v) in o {
+                if let child = v as? [String: Any] {
+                    let cs = optInt(child["signStatus"] ?? child["sign_status"], -1)
+                    if cs == 1 && k.count == 10 && k.contains("-") { out.insert(k) }
+                    else { collectSigned(v, &out) }
+                } else if v is [Any] {
+                    collectSigned(v, &out)
+                }
+            }
+        } else if let arr = node as? [Any] {
+            for it in arr { collectSigned(it, &out) }
+        }
+    }
+
+    static func fetchSignedDays(_ year: Int, _ month: Int) async -> Set<String> {
+        var out = Set<String>()
+        let maxDay = Calendar(identifier: .gregorian).range(of: .day, in: .month, for: { var c = DateComponents(); c.year = year; c.month = month; c.day = 1; return Calendar.current.date(from: c) ?? Date() }())?.count ?? 31
+        let start = String(format: "%04d-%02d-01", year, month)
+        let end = String(format: "%04d-%02d-%02d", year, month, maxDay)
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: ["startDate": start, "endDate": end]),
+              let body = String(data: bodyData, encoding: .utf8) else { return out }
+        do {
+            var txt = try await nativeGw(method: "POST", path: "/up/api/v1/user/sign/sign/info", body: body)
+            var j = json(txt)
+            if isCenterAuthError(j), await refreshCenter() {
+                txt = try await nativeGw(method: "POST", path: "/up/api/v1/user/sign/sign/info", body: body)
+                j = json(txt)
+            }
+            if nativeOk(j) { collectSigned(j["data"], &out) }
+        } catch { }
+        return out
+    }
+
+    /// 读取签到总览：Co 积分 / 能量体与等级 / 补签卡 / 当月签到日历。
+    static func signOverview(year: Int, month: Int) async -> (okSet: Bool, error: String?) {
+        if Store.centerToken.isEmpty { return (false, "请先登录") }
+        if Store.centerExpireAt > 0 && Date().timeIntervalSince1970 * 1000 + 300_000 >= Store.centerExpireAt { _ = await refreshCenter() }
+        var errors: [String] = []
+        // Co 积分
+        do {
+            let txt = try await nativeGw(method: "GET", path: "/app/energy/myEnergy", body: nil)
+            let j = json(txt)
+            if nativeOk(j), let d = j["data"] as? [String: Any] {
+                let pt = optInt(d["point"] ?? d["pointBalance"] ?? d["availablePoints"], -1)
+                if pt >= 0 { Store.coCoins = pt; Store.points = pt; Store.signCoPoints = pt }
+            } else { let m = nativeMessage(j); errors.append("Co 积分：" + (m.isEmpty ? "查询失败" : m)) }
+        } catch { errors.append("Co 积分：\(error.localizedDescription)") }
+        // 能量体 / 等级
+        do {
+            let txt = try await nativeGw(method: "GET", path: "/app/energy/my/growth", body: nil)
+            let j = json(txt)
+            if nativeOk(j), let d = j["data"] as? [String: Any] {
+                let lvl = d["accountLevelVo"] as? [String: Any]
+                let g = optInt(lvl?["growth"] ?? d["growth"], -1)
+                let nm = (lvl?["name"] as? String) ?? ""
+                if g >= 0 { Store.signEnergy = g }
+                if !nm.isEmpty { Store.signEnergyLevel = nm }
+            } else { let m = nativeMessage(j); errors.append("能量体：" + (m.isEmpty ? "查询失败" : m)) }
+        } catch { errors.append("能量体：\(error.localizedDescription)") }
+        // 补签卡 + 连续天数
+        do {
+            let txt = try await nativeGw(method: "GET", path: "/up/api/v1/userReward/getContinueDaysAndSignCard", body: nil)
+            let j = json(txt)
+            if nativeOk(j), let d = j["data"] as? [String: Any] {
+                let cd = optInt(d["continueDays"], -1)
+                let card = optInt(d["signCardNumber"], -1)
+                if cd >= 0 { Store.streak = cd }
+                if card >= 0 { Store.signCardNumber = card }
+            } else { let m = nativeMessage(j); errors.append("补签卡：" + (m.isEmpty ? "查询失败" : m)) }
+        } catch { errors.append("补签卡：\(error.localizedDescription)") }
+        // 当月签到日历
+        let signed = await fetchSignedDays(year, month)
+        let key = String(format: "%04d-%02d", year, month)
+        Store.signMonthKey = key
+        Store.signMonthSigned = signed.sorted().joined(separator: ",")
+        return (true, errors.isEmpty ? nil : errors.joined(separator: "；"))
+    }
+
+    /// 使用补签卡补签指定日期（yyyy-MM-dd）。
+    static func supplementSign(_ dateStr: String) async -> (Bool, String) {
+        if Store.centerToken.isEmpty { return (false, "请先登录") }
+        let parts = dateStr.split(separator: "-").map(String.init)
+        guard parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return (false, "补签日期格式不正确") }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        var comp = DateComponents(); comp.year = y; comp.month = m; comp.day = d
+        guard let dt = cal.date(from: comp) else { return (false, "补签日期格式不正确") }
+        let ms = Int64(dt.timeIntervalSince1970 * 1000)
+        do {
+            if Store.centerExpireAt > 0 && Date().timeIntervalSince1970 * 1000 + 300_000 >= Store.centerExpireAt { _ = await refreshCenter() }
+            let body = "{\"date\":\(ms)}"
+            var txt = try await nativeGw(method: "POST", path: "/up/api/v1/user/sign/supplementSign", body: body)
+            var j = json(txt)
+            if isCenterAuthError(j) {
+                if await refreshCenter() {
+                    txt = try await nativeGw(method: "POST", path: "/up/api/v1/user/sign/supplementSign", body: body)
+                    j = json(txt)
+                } else { return (false, "登录态已失效，请重新登录") }
+            }
+            let msg = nativeMessage(j)
+            let ok = nativeOk(j) || msg.contains("成功") || msg.contains("已补签") || msg.contains("已签")
+            if !ok { return (false, msg.isEmpty ? "补签失败" : msg) }
+            let ymd = dateStr.trimmingCharacters(in: .whitespaces)
+            if Store.signMonthKey == String(ymd.prefix(7)) {
+                var set = Set(Store.signMonthSigned.split(separator: ",").map(String.init))
+                set.insert(ymd)
+                Store.signMonthSigned = set.sorted().joined(separator: ",")
+            }
+            appendSignLog("补签", "补签成功：\(ymd)", true)
+            return (true, "补签成功：\(ymd)")
+        } catch {
+            return (false, "补签失败：\(error.localizedDescription)")
+        }
+    }
+
+    static func communityArticles() async throws -> [[String: String]] {
+        var out: [[String: String]] = []
+        var lastErr = ""
+        for pageNo in 1...2 {
+            let txt = try await gatewaySigned("GET", "/app/explore/home-page/v3/list", query: ["pageNum": String(pageNo), "pageSize": "20"])
+            let j = json(txt)
+            if isCenterAuthError(j) { return out }
+            if !nativeOk(j) {
+                let m = nativeMessage(j)
+                lastErr = m.isEmpty ? "列表失败（\(str(j, "code"))）" : m
+                continue
+            }
+            let data = j["data"] as? [String: Any]
+            let qr = data?["queryResult"] as? [String: Any]
+            let items = (qr?["items"] as? [[String: Any]]) ?? []
+            for it in items {
+                let id = String(describing: it["id"] ?? "").trimmingCharacters(in: .whitespaces)
+                if id.isEmpty || id == "null" { continue }
+                out.append([
+                    "id": id,
+                    "title": (it["title"] as? String) ?? "",
+                    "authorId": (it["authorId"] as? String) ?? "",
+                    "coverImage": (it["coverImage"] as? String) ?? ""
+                ])
+            }
+            if !out.isEmpty { break }
+        }
+        if out.isEmpty { throw LynkError.message(lastErr.isEmpty ? "未能获取探索文章列表" : lastErr) }
+        return out
+    }
+
+    /// 随机发表一条评论：抽文章 → 读详情 → POST /app/explore/home-page/comment/create。
+    static func commentDo(content: String? = nil) async -> (Bool, String) {
+        if Store.centerToken.isEmpty { return (false, "请先登录") }
+        if Store.centerExpireAt > 0 && Date().timeIntervalSince1970 * 1000 + 300_000 >= Store.centerExpireAt { _ = await refreshCenter() }
+        let text: String = {
+            let t = (content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? randomCommentContent() : t
+        }()
+        for attempt in 0..<2 {
+            do {
+                let arts = try await communityArticles()
+                guard let art = arts.randomElement(), let id = art["id"], !id.isEmpty else { return (false, "未能获取探索文章列表") }
+                var title = art["title"] ?? ""
+                var authorId = art["authorId"] ?? ""
+                var cover = art["coverImage"] ?? ""
+                if let txt = try? await gatewaySigned("GET", "/app/explore/home-page/article/content/\(id)", query: ["typeCode": "content"]) {
+                    let cj = json(txt)
+                    let outer = cj["data"] as? [String: Any]
+                    let detail = outer?["data"] as? [String: Any]
+                    if let dt = detail {
+                        let a = (dt["authorId"] as? String) ?? ""
+                        if !a.isEmpty { authorId = a }
+                        let vc = (dt["videoCover"] as? String) ?? ""
+                        let cu = (dt["coverUrl"] as? String) ?? ""
+                        if !vc.isEmpty { cover = vc } else if !cu.isEmpty { cover = cu }
+                        let t = (dt["title"] as? String) ?? ""
+                        if !t.isEmpty { title = t }
+                    }
+                }
+                let baseContent = text.count > 50 ? String(text.prefix(50)) : text
+                let bodyObj: [String: Any] = [
+                    "content": text,
+                    "insideMessage": [
+                        "accountId": authorId,
+                        "param": [
+                            "contentType": "文章",
+                            "contentTitle": baseContent,
+                            "baseContent": cover,
+                            "baseType": 1
+                        ] as [String: Any]
+                    ] as [String: Any],
+                    "insideMessageJumpUrl": "pages/exploration/article/index.js?pageCode=LYNKCO_APP_1019&id=\(id)"
+                ]
+                let bodyData = try JSONSerialization.data(withJSONObject: bodyObj)
+                let body = String(data: bodyData, encoding: .utf8) ?? "{}"
+                let txt = try await gatewaySigned("POST", "/app/explore/home-page/comment/create", query: [
+                    "displayParentId": "0", "isPublishLocation": "false", "logicalParentId": "0",
+                    "relaCode": id, "relaTypeCode": "content", "pageType": "2", "additionalRelaCode": "undefined"
+                ], body: body)
+                let j = json(txt)
+                if isCenterAuthError(j) {
+                    if attempt == 0 && await refreshCenter() { continue }
+                    return (false, "登录态已失效，请重新登录")
+                }
+                let msg = nativeMessage(j)
+                let ok = nativeOk(j) || msg.contains("成功")
+                let shortTitle = title.count > 24 ? String(title.prefix(24)) : title
+                let label = shortTitle.isEmpty ? "文章 \(id)" : "《\(shortTitle)》"
+                let snippet = text.count > 18 ? String(text.prefix(18)) + "…" : text
+                if ok {
+                    let shown = "已在" + label + " 发表评论：" + snippet
+                    Store.lastCommentDate = todayYmd()
+                    Store.lastCommentMessage = shown
+                    appendSignLog("随机评论", shown, true)
+                    return (true, shown)
+                }
+                let err = msg.isEmpty ? "评论失败（\(str(j, "code"))）" : msg
+                return (false, err)
+            } catch {
+                if attempt == 1 { return (false, "评论失败：\(error.localizedDescription)") }
+            }
+        }
+        return (false, "评论失败，请稍后重试")
+    }
+
+    /// 分享热爱：随机文章 → 分享码 → reporting?type=99 → 浏览上报 → shareReporting。
+    static func shareLoveDo() async -> (Bool, String) {
+        if Store.centerToken.isEmpty { return (false, "请先登录") }
+        if Store.centerExpireAt > 0 && Date().timeIntervalSince1970 * 1000 + 300_000 >= Store.centerExpireAt { _ = await refreshCenter() }
+        do {
+            var arts = try await communityArticles()
+            if arts.isEmpty {
+                if await refreshCenter() { arts = try await communityArticles() }
+                if arts.isEmpty { return (false, "未能获取探索文章列表") }
+            }
+            guard let art = arts.randomElement(), let id = art["id"], !id.isEmpty else { return (false, "未能获取探索文章列表") }
+            let title = art["title"] ?? ""
+            let route = enc("lynkco://wx/?routeUrl=/pages/exploration/article/index.js?id=" + id)
+            let shareUrl = "https://h5.lynkco.cn/app-h5/dist/web/pages/exploration/article/index.html?id=\(id)&isShare=\(route)"
+            let riskObj: [String: Any] = ["openTimeStamp": Int64(Date().timeIntervalSince1970 * 1000), "shareContentType": 1, "shareContentURL": shareUrl]
+            let riskData = (try? JSONSerialization.data(withJSONObject: riskObj)) ?? Data()
+            let riskJson = String(data: riskData, encoding: .utf8) ?? "{}"
+            let headers: [String: String] = [
+                "use_security": "true", "risk_type": "1", "appVersion": "4.3.1",
+                "risk_request_info": riskJson, "sweet_security_info": "", "os": "17"
+            ]
+            var shareCode = ""
+            if let txt = try? await getShareCodeSigned("/app/v1/task/getShareCode", extraHeaders: headers) {
+                var cj = json(txt)
+                if isCenterAuthError(cj), await refreshCenter() {
+                    if let t2 = try? await getShareCodeSigned("/app/v1/task/getShareCode", extraHeaders: headers) { cj = json(t2) }
+                }
+                if nativeOk(cj) {
+                    if let s = cj["data"] as? String { shareCode = s }
+                    else if let d = cj["data"] as? [String: Any] {
+                        let a = (d["shareCode"] as? String) ?? ""
+                        let b = (d["code"] as? String) ?? ""
+                        shareCode = a.isEmpty ? b : a
+                    }
+                }
+            }
+            let reportObj: [String: Any] = [
+                "businessNo": id,
+                "eventData": ["firstClassification": "文章", "secondClassification": ""]
+            ]
+            let bodyData = try JSONSerialization.data(withJSONObject: reportObj)
+            let reportBody = String(data: bodyData, encoding: .utf8) ?? "{}"
+            var repOk = false
+            var repMsg = ""
+            if let txt = try? await gatewaySigned("POST", "/app/v1/task/reporting", query: ["type": "99"], body: reportBody) {
+                let rep = json(txt)
+                repOk = nativeOk(rep)
+                repMsg = nativeMessage(rep)
+            }
+            _ = try? await gatewaySigned("POST", "/app/explore/home-page/article/countingservice/add", query: ["itemId": id, "types": "ShareCount"], body: "{}")
+            var shareOk = true
+            var shareMsg = ""
+            if !shareCode.isEmpty, let txt = try? await gatewaySigned("POST", "/app/v1/task/shareReporting", query: ["shareCode": shareCode], body: reportBody) {
+                let sr = json(txt)
+                shareOk = nativeOk(sr) || str(sr, "code") == "200" || nativeMessage(sr).contains("成功")
+                shareMsg = nativeMessage(sr)
+            } else if shareCode.isEmpty { shareOk = false }
+            let shortTitle = title.count > 24 ? String(title.prefix(24)) : title
+            let label = shortTitle.isEmpty ? "文章 \(id)" : "《\(shortTitle)》"
+            if repOk && shareOk {
+                let shown = "已分享" + label + " 并完成浏览上报"
+                Store.lastShareDate = todayYmd()
+                Store.lastShareMessage = shown
+                appendSignLog("分享热爱", shown, true)
+                return (true, shown)
+            }
+            let err: String
+            if !repOk { err = "分享未完成：" + (repMsg.isEmpty ? "上报失败" : repMsg) }
+            else if shareCode.isEmpty { err = "分享未完成：未获取到分享码" }
+            else { err = "分享未完成：" + (shareMsg.isEmpty ? "浏览上报失败" : shareMsg) }
+            Store.lastShareDate = todayYmd()
+            Store.lastShareMessage = err
+            appendSignLog("分享热爱", err, false)
+            return (false, err)
+        } catch {
+            return (false, "分享失败：\(error.localizedDescription)")
         }
     }
 

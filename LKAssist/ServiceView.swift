@@ -16,6 +16,7 @@ struct ServiceView: View {
     @State private var officialDate: String = Store.maintOfficialDate
     @State private var officialKm: Int = Store.maintOfficialKm
     @State private var officialLoading = false
+    @State private var serviceTab = 0
 
     private let urlReserve = "https://h5.lynkco.com/lynkco3-aftersale/index.html#/pages/services/index"
     private let urlProgress = "https://h5.lynkco.com/lynkco3-aftersale/index.html#/pages/progress/index"
@@ -28,76 +29,24 @@ struct ServiceView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HStack(alignment: .top, spacing: 12) {
-                    PageTitleBlock(kicker: "SERVICE", title: "用车服务", subtitle: "保养与用车服务 · 官方数据与原生模板")
-                    Button { refresh() } label: {
-                        Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.brand)
-                            .frame(width: 38, height: 38).background(AppColor.card).clipShape(Circle())
-                            .overlay(Circle().stroke(AppColor.border, lineWidth: 1))
-                    }
-                    .disabled(model.syncing)
-                    .padding(.top, 4)
+                header
+                if !model.loggedIn { guestStrip }
+                segmented
+                if serviceTab == 0 {
+                    maintainTab
+                } else if serviceTab == 1 {
+                    bookingTab
+                } else {
+                    mallTab
                 }
-                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
-
-                if !model.loggedIn {
-                    HStack(spacing: 9) {
-                        Image(systemName: "info.circle").foregroundColor(AppColor.brand)
-                        Text("游客体验中 · 当前为示例服务数据").font(.system(size: 12)).foregroundColor(AppColor.text2)
-                        Spacer()
-                        Button("去登录") { model.showLogin = true }
-                            .font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(AppColor.brand).clipShape(Capsule())
-                    }
-                    .padding(.horizontal, 11).padding(.vertical, 9)
-                    .background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .padding(.horizontal, 16).padding(.bottom, 8)
+                toolsSection
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "info.circle.fill").font(.system(size: 13)).foregroundColor(AppColor.brand)
+                    Text("保养履历为 App 内置页面，直接读取领克官方维保接口；其余官方入口在内置网页容器中补齐登录与网络桥接。")
+                        .font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineSpacing(4)
                 }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    maintenanceCard
-                    SectionHeaderBar(title: "售后与记录", hint: "官方入口")
-                    AppCard(padding: 0, radius: 20) {
-                        VStack(spacing: 0) {
-                            row("calendar", AppColor.brand, AppColor.brandSoft, "保养预约", "原生预约 · 在线门店与提交", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .booking } }
-                            Divider().padding(.leading, 58)
-                            row("clock.arrow.circlepath", AppColor.blue, AppColor.blueBg, "保养履历", "App 内置模板 · 领克维保接口", tag: "新模板", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { openLogged("保养履历", "", native: true) }
-                            Divider().padding(.leading, 58)
-                            row("clock", AppColor.blue, AppColor.blueBg, "保养进度", "原生进度 · 在途工单与预约状态", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .progress } }
-                            Divider().padding(.leading, 58)
-                            row("calendar.badge.clock", AppColor.greenInk, AppColor.greenBg, "预约记录", "原生列表 · 查看与取消预约", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .appointments } }
-                            Divider().padding(.leading, 58)
-                            row("bag", AppColor.orange, AppColor.orangeBg, "服务商城", "原生商城 · 领克售后商品", tag: "新版本", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .mall } }
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 2)
-                    }
-                    SectionHeaderBar(title: "用车工具", hint: "更多")
-                    AppCard(padding: 0, radius: 20) {
-                        VStack(spacing: 0) {
-                            row("book", AppColor.blue, AppColor.blueBg, "保养手册", "领克官方保养标准") { openLogged("保养手册", urlManual + model.vehicle.vin) }
-                            Divider().padding(.leading, 58)
-                            row("mappin.and.ellipse", AppColor.greenInk, AppColor.greenBg, "服务网点", "官方门店查询") { openLogged("服务网点", urlDealer) }
-                            Divider().padding(.leading, 58)
-                            row("shield.lefthalf.filled", AppColor.orange, AppColor.orangeBg, "道路救援", "领克官方救援入口") { openLogged("道路救援", urlRescue) }
-                            Divider().padding(.leading, 58)
-                            row("phone.fill", AppColor.greenInk, AppColor.greenBg, "客服热线", "400-601-0101") {
-                                if let u = URL(string: "tel:4006010101") { UIApplication.shared.open(u, options: [:], completionHandler: nil) }
-                            }
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 2)
-                    }
-                    HStack(alignment: .top, spacing: 7) {
-                        Image(systemName: "info.circle.fill").font(.system(size: 13)).foregroundColor(AppColor.brand)
-                        Text("保养履历为 App 内置页面，直接读取领克官方维保接口；其余官方入口在内置网页容器中补齐登录与网络桥接。")
-                            .font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineSpacing(4)
-                    }
-                    .padding(11)
-                    .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .padding(.top, 4)
-                    Spacer().frame(height: 20)
-                }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 22).padding(.top, 12)
+                Spacer().frame(height: 20)
             }
         }
         .background(AppColor.bg.ignoresSafeArea())
@@ -128,6 +77,184 @@ struct ServiceView: View {
         .task { await refreshOfficial() }
     }
 
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            PageTitleBlock(kicker: "CARE & SERVICE", title: "服务", subtitle: "保养 · 预约 · 官方服务")
+            Button { refresh() } label: {
+                Image(systemName: "arrow.clockwise").font(.system(size: 17, weight: .bold)).foregroundColor(AppColor.brand)
+                    .frame(width: 42, height: 42).background(AppColor.card).clipShape(Circle())
+                    .overlay(Circle().stroke(AppColor.border.opacity(0.6), lineWidth: 1))
+                    .shadow(color: Color(hex: 0x285288, alpha: 0.10), radius: 8, x: 0, y: 3)
+            }
+            .disabled(model.syncing || officialLoading)
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
+    }
+
+    private var guestStrip: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "info.circle").foregroundColor(AppColor.brand)
+            Text("游客体验中 · 当前为示例服务数据").font(.system(size: 12)).foregroundColor(AppColor.text2)
+            Spacer()
+            Button("去登录") { model.showLogin = true }
+                .font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(AppColor.brand).clipShape(Capsule())
+        }
+        .padding(.horizontal, 11).padding(.vertical, 9)
+        .background(AppColor.brandSoft).clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    private var segmented: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { idx in
+                let label = ["保养", "预约", "商城"][idx]
+                let active = serviceTab == idx
+                Button {
+                    if idx > 0 && !model.loggedIn { model.showLogin = true; return }
+                    serviceTab = idx
+                } label: {
+                    Text(label).font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(active ? AppColor.ink : AppColor.sub)
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                        .background(active ? (AppTheme.isInk ? AppColor.bg : Color.white) : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: (active && !AppTheme.isInk) ? Color(hex: 0x285288, alpha: 0.10) : Color.clear, radius: 4, x: 0, y: 2)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(4)
+        .background(AppTheme.isInk ? AppColor.card : Color(hex: 0xE9F0F7))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 16).padding(.bottom, 12)
+    }
+
+    private var maintainTab: some View {
+        VStack(spacing: 0) {
+            maintenanceCard.padding(.horizontal, 16)
+            Spacer().frame(height: 10)
+            PrimaryButton(title: "设置保养计划", action: { showPlan = true })
+                .padding(.horizontal, 16)
+            Spacer().frame(height: 12)
+            serviceGrid.padding(.horizontal, 16)
+            Spacer().frame(height: 12)
+            AppCard(padding: 14, radius: 22) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("保养建议").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink).padding(.bottom, 3)
+                    kvRow("机油 · 机滤", "每 \(formatCount(Store.maintCycleKm)) km / \(Store.maintCycleMonths) 个月")
+                    kvRow("空气滤芯", "每 20,000 km")
+                    kvRow("空调滤芯", "每 10,000 km")
+                    kvRow("制动液", "每 2 年")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var bookingTab: some View {
+        VStack(spacing: 0) {
+            serviceGrid.padding(.horizontal, 16)
+            Spacer().frame(height: 12)
+            AppCard(padding: 0, radius: 22) {
+                VStack(spacing: 0) {
+                    MenuListRow(icon: "clock.arrow.circlepath", tint: AppColor.blue, bg: AppColor.blueBg,
+                                title: "保养履历", subtitle: "App 内置模板 · 领克维保接口", tag: "新模板", tagColor: AppColor.greenInk, tagBg: AppColor.greenBg) {
+                        if !model.loggedIn { model.showLogin = true } else { showHistory = true }
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var mallTab: some View {
+        AppCard(padding: 16, radius: 24) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 12) {
+                    IconTile(systemName: "bag.fill", tint: AppColor.orange, bg: AppColor.orangeBg, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("领克服务商城").font(.system(size: 16, weight: .heavy)).foregroundColor(AppColor.ink)
+                        Text("官方售后商品 · 保养套餐 · 精品周边").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
+                    }
+                    Spacer()
+                }
+                Spacer().frame(height: 12)
+                PrimaryButton(title: "进入服务商城", action: { if !model.loggedIn { model.showLogin = true } else { nativeRoute = .mall } })
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var serviceGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 9) {
+            serviceTile("calendar", AppColor.brand, AppColor.brandSoft, "保养预约", "官方门店预约") { go(.booking) }
+            serviceTile("clock.arrow.circlepath", AppColor.greenInk, AppColor.greenBg, "保养进度", "在途工单查询") { go(.progress) }
+            serviceTile("list.bullet.clipboard", AppColor.orange, AppColor.orangeBg, "预约记录", "历史预约") { go(.appointments) }
+            serviceTile("bag.fill", Color(hex: 0x6B5BD8), Color(hex: 0xF0EEFF), "服务商城", "官方精品") { go(.mall) }
+        }
+    }
+
+    private func go(_ route: NativeServiceRoute) {
+        if !model.loggedIn { model.showLogin = true } else { nativeRoute = route }
+    }
+
+    private func serviceTile(_ icon: String, _ tint: Color, _ bg: Color, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                IconTile(systemName: icon, tint: tint, bg: bg, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 12.5, weight: .heavy)).foregroundColor(AppColor.ink).lineLimit(1)
+                    Text(sub).font(.system(size: 9.2)).foregroundColor(AppColor.sub).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColor.card)
+            .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(AppColor.border.opacity(0.55), lineWidth: 1))
+            .shadow(color: Color(hex: 0x285288, alpha: 0.08), radius: 8, x: 0, y: 4)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var toolsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeaderBar(title: "用车工具", hint: "更多")
+            AppCard(padding: 0, radius: 22) {
+                VStack(spacing: 0) {
+                    MenuListRow(icon: "clock.arrow.circlepath", tint: AppColor.blue, bg: AppColor.blueBg, title: "保养履历", subtitle: "App 内置模板 · 领克维保接口") { openLogged("保养履历", "", native: true) }
+                    Divider().padding(.leading, 58)
+                    MenuListRow(icon: "book", tint: AppColor.blue, bg: AppColor.blueBg, title: "保养手册", subtitle: "领克官方保养标准") { openLogged("保养手册", urlManual + model.vehicle.vin) }
+                    Divider().padding(.leading, 58)
+                    MenuListRow(icon: "mappin.and.ellipse", tint: AppColor.greenInk, bg: AppColor.greenBg, title: "服务网点", subtitle: "官方门店查询") { openLogged("服务网点", urlDealer) }
+                    Divider().padding(.leading, 58)
+                    MenuListRow(icon: "shield.lefthalf.filled", tint: AppColor.orange, bg: AppColor.orangeBg, title: "道路救援", subtitle: "领克官方救援入口") { openLogged("道路救援", urlRescue) }
+                    Divider().padding(.leading, 58)
+                    MenuListRow(icon: "phone.fill", tint: AppColor.greenInk, bg: AppColor.greenBg, title: "客服热线", subtitle: "400-601-0101") {
+                        if let u = URL(string: "tel:4006010101") { UIApplication.shared.open(u, options: [:], completionHandler: nil) }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 2)
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 4)
+    }
+
+    private func kvRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).font(.system(size: 11.5)).foregroundColor(AppColor.sub)
+            Spacer(minLength: 8)
+            Text(value).font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.text2)
+                .multilineTextAlignment(.trailing).lineLimit(2)
+        }
+        .padding(.vertical, 6)
+    }
+
     private func refreshOfficial() async {
         guard model.loggedIn, !model.vehicle.vin.isEmpty else { return }
         officialLoading = true
@@ -156,10 +283,6 @@ struct ServiceView: View {
         webTarget = WebTarget(title: title, url: url)
     }
 
-    private func row(_ icon: String, _ tint: Color, _ bg: Color, _ title: String, _ sub: String, tag: String? = nil, tagColor: Color = AppColor.blue, tagBg: Color = AppColor.blueBg, action: @escaping () -> Void) -> some View {
-        MenuListRow(icon: icon, tint: tint, bg: bg, title: title, subtitle: sub, tag: tag, tagColor: tagColor, tagBg: tagBg, action: action)
-    }
-
     private var maintenanceCard: some View {
         let e = model.extras
         let manualActive = Store.maintLastKm >= 0 || !Store.maintLastDate.isEmpty
@@ -167,6 +290,8 @@ struct ServiceView: View {
         var remainDays: Int? = nil
         var source = "领克云端车况 · 官方保养计划"
         var lastText = "以官方履历为准"
+        var officialStale = false
+        var officialAgeDays: Int? = nil
         let cal = Calendar(identifier: .gregorian)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
         if manualActive {
@@ -184,84 +309,105 @@ struct ServiceView: View {
             if lastText.isEmpty { lastText = "手动填写" }
         } else if !officialDate.isEmpty {
             if let d = f.date(from: officialDate) {
-                if let nextDate = cal.date(byAdding: .month, value: 12, to: d) {
-                    remainDays = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: nextDate)).day
+                let age = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: Date())).day ?? 0
+                if age > 365 {
+                    officialStale = true
+                    officialAgeDays = age
+                    remainKm = nil
+                    remainDays = nil
+                    source = "最近官方保养记录已超过 \(age) 天 · 请手动校准保养或填写在外保养记录"
+                } else {
+                    if let nextDate = cal.date(byAdding: .month, value: 12, to: d) {
+                        remainDays = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: nextDate)).day
+                    }
+                    if remainKm == nil, officialKm >= 0, model.vehicle.mileage >= 0 {
+                        remainKm = officialKm + 10000 - model.vehicle.mileage
+                    }
+                    source = "官方保养履历 · 自动计算"
                 }
+            } else {
+                if remainKm == nil, officialKm >= 0, model.vehicle.mileage >= 0 {
+                    remainKm = officialKm + 10000 - model.vehicle.mileage
+                }
+                source = "官方保养履历 · 自动计算"
             }
-            if remainKm == nil, officialKm >= 0, model.vehicle.mileage >= 0 {
-                remainKm = officialKm + 10000 - model.vehicle.mileage
-            }
-            source = "官方保养履历 · 自动计算"
-            lastText = "官方 \(officialDate)"
+            lastText = officialStale ? "官方 \(officialDate)（超过 365 天）" : "官方 \(officialDate)"
         } else if officialLoading {
             source = "正在读取官方保养履历…"
         }
         let dueText: String
-        if remainKm == nil && remainDays == nil { dueText = "暂无保养数据" }
+        if officialStale { dueText = "需手动校准" }
+        else if remainKm == nil && remainDays == nil { dueText = "暂无保养数据" }
         else if (remainKm ?? 1) <= 0 || (remainDays ?? 1) <= 0 { dueText = "已超期" }
         else if (remainKm ?? 99999) <= 1000 || (remainDays ?? 99999) <= 30 { dueText = "即将到期" }
         else { dueText = "保养状态良好" }
-        let dueColor: Color = dueText == "已超期" ? AppColor.redInk : dueText == "即将到期" ? AppColor.orange : dueText == "保养状态良好" ? AppColor.greenInk : AppColor.sub
-        let dueBg: Color = dueText == "已超期" ? AppColor.redBg : dueText == "即将到期" ? AppColor.orangeBg : dueText == "保养状态良好" ? AppColor.greenBg : AppColor.slateBg
+        let dueColor: Color = dueText == "已超期" ? AppColor.redInk : (dueText == "即将到期" || dueText == "需手动校准") ? AppColor.orange : dueText == "保养状态良好" ? AppColor.greenInk : AppColor.sub
+        let dueBg: Color = dueText == "已超期" ? AppColor.redBg : (dueText == "即将到期" || dueText == "需手动校准") ? AppColor.orangeBg : dueText == "保养状态良好" ? AppColor.greenBg : AppColor.slateBg
+        let cycleKm = max(1, Store.maintCycleKm)
+        let progress: CGFloat = remainKm != nil ? CGFloat(min(1, max(0.05, 1 - Double(remainKm!) / Double(cycleKm)))) : 0.67
+        let daysText: String = officialStale ? "最近一次官方保养记录已超过 \(officialAgeDays ?? 365) 天" : (remainDays != nil ? "距保养到期还有 \(max(0, remainDays!)) 天" : "距保养到期天数暂无")
 
-        return VStack(alignment: .leading, spacing: 0) {
-            SectionHeaderBar(title: "保养概览", hint: "官方保养计划")
-            AppCard(padding: 14, radius: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 10) {
-                        IconTile(systemName: "wrench.and.screwdriver.fill", tint: AppColor.orange, bg: AppColor.orangeBg, size: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("距下次保养").font(.system(size: 10.5)).foregroundColor(AppColor.sub)
-                            Text(maintenanceValue(remainKm, remainDays))
-                                .font(.system(size: 20, weight: .heavy))
-                                .foregroundColor(dueText == "已超期" ? AppColor.redInk : AppColor.ink)
+        return AppCard(padding: 16, radius: 24) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "wrench.and.screwdriver.fill").font(.system(size: 15, weight: .bold)).foregroundColor(AppColor.brand)
+                    Text("下次保养").font(.system(size: 15, weight: .heavy)).foregroundColor(AppColor.ink)
+                    Spacer()
+                    PillText(text: dueText == "保养状态良好" ? "状态良好" : dueText, color: dueColor, bg: dueBg)
+                }
+                Spacer().frame(height: 10)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(officialStale ? "—" : (remainKm != nil ? formatCount(remainKm!) : "—"))
+                        .font(.system(size: 38, weight: .heavy)).foregroundColor(AppColor.ink).tracking(-1.5)
+                    Text(officialStale ? "待校准" : (remainKm != nil ? "km" : "暂无"))
+                        .font(.system(size: 12, weight: .semibold)).foregroundColor(AppColor.sub)
+                }
+                Spacer().frame(height: 3)
+                Text(daysText).font(.system(size: 11.5)).foregroundColor(officialStale ? AppColor.orange : AppColor.sub)
+                Spacer().frame(height: 11)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(AppColor.track).frame(height: 7)
+                        Capsule().fill(LinearGradient(colors: [AppColor.brand, Color(hex: 0x7FD0FF)], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(10, geo.size.width * progress), height: 7)
+                    }
+                }.frame(height: 7)
+                Spacer().frame(height: 7)
+                HStack {
+                    Text(source).font(.system(size: 9.5)).foregroundColor(AppColor.sub).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text("\(Int(progress * 100))%").font(.system(size: 9.5)).foregroundColor(AppColor.sub)
+                }
+                Spacer().frame(height: 11)
+                Divider().background(AppColor.line)
+                Spacer().frame(height: 3)
+                kvRow("上次保养", lastText)
+                kvRow("保养周期", "默认 \(formatCount(Store.maintCycleKm)) km / \(Store.maintCycleMonths) 个月")
+                kvRow("云端提示", (remainKm != nil || remainDays != nil) ? "距下次保养约 \(remainKm.map { "\(formatCount($0)) km" } ?? "—") / \(remainDays.map { "\($0) 天" } ?? "—")" : "暂无")
+                kvRow("主要项目", "更换发动机机油和机滤")
+                if manualActive {
+                    Spacer().frame(height: 4)
+                    PillText(text: "手动填写 · 覆盖官方计算", color: AppColor.orange, bg: AppColor.orangeBg)
+                }
+                if officialStale {
+                    Spacer().frame(height: 8)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("最近一次官方保养记录已超过 365 天，可能已在外部门店保养。请手动校准最近保养日期/里程，或填写一条在外保养记录。")
+                            .font(.system(size: 10.5)).foregroundColor(AppColor.orange).lineSpacing(2)
+                        HStack(spacing: 8) {
+                            SoftButton(title: "手动校准保养", action: { showPlan = true }, bg: AppColor.card, fg: AppColor.orange, height: 36)
+                            SoftButton(title: "填写在外保养记录", action: { showHistory = true }, bg: AppColor.blueBg, fg: AppColor.blue, height: 36)
                         }
-                        Spacer()
-                        PillText(text: dueText, color: dueColor, bg: dueBg)
                     }
-                    if manualActive {
-                        PillText(text: "手动填写 · 覆盖官方计算", color: AppColor.orange, bg: AppColor.orangeBg)
-                    }
-                    HStack {
-                        miniCol("总里程", model.vehicle.mileage >= 0 ? "\(formatCount(model.vehicle.mileage)) km" : "—")
-                        miniCol("上次保养", lastText)
-                        miniCol("保养来源", manualActive ? "手动填写" : (!officialDate.isEmpty ? "官方履历" : "官方云端"))
-                    }
-                    Divider()
-                    HStack(spacing: 8) {
-                        Text(source).font(.system(size: 9.5)).foregroundColor(AppColor.sub)
-                        Spacer()
-                        Button(manualActive ? "修改手动" : "手动填写") { showPlan = true }
-                            .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.orange)
-                            .padding(.horizontal, 9).frame(height: 28).background(AppColor.orangeBg).clipShape(RoundedRectangle(cornerRadius: 9))
-                        Button((model.syncing || officialLoading) ? "同步中…" : "刷新") { refresh() }
-                            .font(.system(size: 10.5, weight: .bold)).foregroundColor(AppColor.text2)
-                            .padding(.horizontal, 9).frame(height: 28).background(AppColor.bg)
-                            .clipShape(RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).stroke(AppColor.border, lineWidth: 1))
-                            .disabled(model.syncing || officialLoading)
-                    }
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AppColor.orangeBg).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
         }
     }
-
-    private func maintenanceValue(_ km: Int?, _ days: Int?) -> String {
-        if km == nil && days == nil { return "暂无数据" }
-        let dayText: String? = days.map { $0 >= 0 ? "\($0) 天" : "已超期 \(-$0) 天" }
-        if let km = km { return dayText == nil ? "\(km) km" : "\(km) km · \(dayText!)" }
-        return dayText ?? "暂无数据"
-    }
-
-    private func miniCol(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 9.5)).foregroundColor(AppColor.sub)
-            Text(value).font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.text2).lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
-private struct MaintenancePlanSheet: View {
+struct MaintenancePlanSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.presentationMode) var presentationMode
     @State private var lastKm: String = ""

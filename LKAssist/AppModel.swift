@@ -2,6 +2,14 @@ import SwiftUI
 import Combine
 
 @MainActor
+struct SkyLogItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let summary: String
+    let ok: Bool
+    let timeMs: Double
+}
+
 final class AppModel: ObservableObject {
     @Published var selectedTab: Int = 0
     @Published var showLogin: Bool = false
@@ -11,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var avatarUrl: String = Store.avatarUrl
     @Published var vehicle: VehicleInfo = AppModel.demoVehicleInfo()
     @Published var extras: VehicleExtras = VehicleExtras()
+    @Published var parkedSinceMs: Double = Store.parkedSinceMs
     @Published var flowText: String = ""
     @Published var syncing: Bool = false
     @Published var syncError: String?
@@ -36,6 +45,26 @@ final class AppModel: ObservableObject {
     @Published var autoSign: Bool = true
     @Published var autoSignTime: String = "07:30"
     @Published var autoShare: Bool = true
+    @Published var signEnergy: Int = 0
+    @Published var signEnergyLevel: String = ""
+    @Published var signCardNumber: Int = 0
+    @Published var signCoPoints: Int = 0
+    @Published var signMonthKey: String = ""
+    @Published var signMonthSigned: Set<String> = []
+    @Published var signOverviewLoading: Bool = false
+    @Published var signOverviewError: String? = nil
+    @Published var supplementing: Bool = false
+    @Published var autoShareLove: Bool = false
+    @Published var autoComment: Bool = false
+    @Published var communityAutoTime: String = "09:20"
+    @Published var commentPool: String = ""
+    @Published var lastShareDate: String = ""
+    @Published var lastShareMessage: String = ""
+    @Published var lastCommentDate: String = ""
+    @Published var lastCommentMessage: String = ""
+    @Published var sharingLove: Bool = false
+    @Published var commenting: Bool = false
+    @Published var signLog: [SkyLogItem] = []
 
     @Published var toastText: String?
     @Published var toastError: Bool = false
@@ -54,13 +83,27 @@ final class AppModel: ObservableObject {
         flowText = Store.flowText
         signedToday = Store.signedToday
         streak = Store.streak
-        signTotal = Store.total
+        signTotal = max(Store.total, Store.streak)
         points = Store.points
         coCoins = Store.coCoins
         fuelRecords = loggedIn ? FuelLogStore.load() : []
         autoSign = Store.autoSign
         autoSignTime = Store.autoSignTime
         autoShare = Store.autoShare
+        signEnergy = Store.signEnergy
+        signEnergyLevel = Store.signEnergyLevel
+        signCardNumber = Store.signCardNumber
+        signCoPoints = Store.signCoPoints
+        autoShareLove = Store.autoShareLove
+        autoComment = Store.autoComment
+        communityAutoTime = Store.communityAutoTime
+        commentPool = Store.commentPool
+        lastShareDate = Store.lastShareDate
+        lastShareMessage = Store.lastShareMessage
+        lastCommentDate = Store.lastCommentDate
+        lastCommentMessage = Store.lastCommentMessage
+        reloadMonthSigned()
+        reloadSignLog()
         loadVehicleFromStore()
         if loggedIn {
             Task { await refreshCloud(loud: false, full: true) }
@@ -118,7 +161,39 @@ final class AppModel: ObservableObject {
         vehicle = v
         extras = VehicleExtras.parse(v.statusJson)
         flowText = Store.flowText
+        syncParkedSince()
         refreshWidgetSnapshot()
+    }
+
+    /// 维护本账号的“开始停放”时间：云端 parkTime 缺失时用于在首页/状态页继续显示停放时长。
+    private func syncParkedSince() {
+        let parked = vehicle.locked == true && !extras.engineRunning
+        if !parked {
+            if Store.parkedSinceMs != 0 || parkedSinceMs != 0 {
+                Store.parkedSinceMs = 0
+                parkedSinceMs = 0
+            }
+            return
+        }
+        let cloud = extras.parkStartMs ?? 0
+        let prev = Store.parkedSinceMs
+        let since: Double
+        if cloud > 0 { since = cloud }
+        else if prev > 0 { since = prev }
+        else { since = Date().timeIntervalSince1970 * 1000 }
+        if since != prev { Store.parkedSinceMs = since }
+        if parkedSinceMs != since { parkedSinceMs = since }
+    }
+
+    /// 停放时长：云端 parkTime → 最近一次行程结束时间 → 本地首次观察到停放的时间，依次兜底。
+    var parkedDurationText: String? {
+        if let d = extras.parkDuration, !d.isEmpty { return d }
+        if vehicle.locked == false || extras.engineRunning { return nil }
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let tripEnd = TripStore.shared.items.map { $0.endTimeMs }.filter { $0 > 0 && $0 < nowMs }.max() ?? 0
+        let start = tripEnd > 0 ? tripEnd : parkedSinceMs
+        if start > 0 && start < nowMs { return formatParkDuration(nowMs - start) }
+        return nil
     }
 
     func toast(_ text: String, error: Bool = false) {
@@ -217,6 +292,8 @@ final class AppModel: ObservableObject {
         Store.savedPhone = ""
         Store.autoLogin = false
         Store.sinDeleteAll()
+        Store.parkedSinceMs = 0
+        parkedSinceMs = 0
         KeychainStore.savePassword("")
         savedPhone = ""
         savedPassword = ""
@@ -350,20 +427,23 @@ final class AppModel: ObservableObject {
             await LynkClient.refreshEnergy()
             signedToday = Store.signedToday
             streak = Store.streak
-            signTotal = Store.total
+            signTotal = max(Store.total, Store.streak)
             points = Store.points
             coCoins = Store.coCoins
+            reloadMonthSigned()
+            reloadSignLog()
+            await loadSignOverview()
         } catch {
             if !silent { toast(error.localizedDescription, error: true) }
         }
     }
 
     func maybeAutoSign() async {
-        if !autoSign || signedToday || signing { return }
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        let now = f.string(from: Date())
-        if now < autoSignTime { return }
-        await signNow()
+        if autoSign && !signedToday && !signing {
+            let f = DateFormatter(); f.dateFormat = "HH:mm"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+            if f.string(from: Date()) >= autoSignTime { await signNow() }
+        }
+        await runCommunityAutoIfDue()
     }
 
     // MARK: - 车控
@@ -421,13 +501,141 @@ final class AppModel: ObservableObject {
             toast(msg)
             signedToday = Store.signedToday
             streak = Store.streak
-            signTotal = Store.total
+            signTotal = max(Store.total, Store.streak)
             await LynkClient.refreshEnergy()
             points = Store.points
             coCoins = Store.coCoins
+            signedToday = Store.signedToday
+            reloadMonthSigned()
+            reloadSignLog()
+            await loadSignOverview()
         } else {
             toast(msg, error: true)
         }
+    }
+
+    // MARK: - 晴空：签到概览 / 补签 / 社区任务
+    private func reloadMonthSigned() {
+        signMonthKey = Store.signMonthKey
+        signMonthSigned = Set(Store.signMonthSigned.split(separator: ",").map(String.init))
+    }
+
+    private func reloadSignLog() {
+        if let d = Store.signLogJson.data(using: .utf8), let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {
+            signLog = arr.map { SkyLogItem(title: ($0["title"] as? String) ?? "", summary: ($0["summary"] as? String) ?? "", ok: ($0["ok"] as? Bool) ?? true, timeMs: ($0["time"] as? Double) ?? 0) }
+        } else {
+            signLog = []
+        }
+    }
+
+    func loadSignOverview() async {
+        if !loggedIn { return }
+        signOverviewLoading = true
+        let cal = Calendar(identifier: .gregorian)
+        let now = Date()
+        let y = cal.component(.year, from: now)
+        let m = cal.component(.month, from: now)
+        let res = await LynkClient.signOverview(year: y, month: m)
+        signOverviewLoading = false
+        signOverviewError = res.error
+        streak = Store.streak
+        coCoins = Store.coCoins
+        points = Store.points
+        signCoPoints = Store.signCoPoints
+        signEnergy = Store.signEnergy
+        signEnergyLevel = Store.signEnergyLevel
+        signCardNumber = Store.signCardNumber
+        reloadMonthSigned()
+    }
+
+    func supplementSign(_ dateStr: String) async {
+        if !loggedIn { showLogin = true; return }
+        if supplementing { return }
+        supplementing = true
+        let (ok, msg) = await LynkClient.supplementSign(dateStr)
+        supplementing = false
+        toast(msg, error: !ok)
+        if ok {
+            _ = try? await LynkClient.signInfo()
+            await loadSignOverview()
+            reloadSignLog()
+        }
+    }
+
+    func commentNow() async {
+        if !loggedIn { showLogin = true; return }
+        if commenting { return }
+        if Store.lastCommentDate == LynkClient.todayYmd() { toast("今日已评论，明天再来"); return }
+        commenting = true
+        let (ok, msg) = await LynkClient.commentDo()
+        commenting = false
+        lastCommentDate = Store.lastCommentDate
+        lastCommentMessage = Store.lastCommentMessage
+        reloadSignLog()
+        toast(msg, error: !ok)
+        if ok { await loadSignOverview() }
+    }
+
+    func shareLoveNow() async {
+        if !loggedIn { showLogin = true; return }
+        if sharingLove { return }
+        if Store.lastShareDate == LynkClient.todayYmd() { toast("今日已分享，明天再来"); return }
+        sharingLove = true
+        let (ok, msg) = await LynkClient.shareLoveDo()
+        sharingLove = false
+        lastShareDate = Store.lastShareDate
+        lastShareMessage = Store.lastShareMessage
+        reloadSignLog()
+        toast(msg, error: !ok)
+        if ok { await loadSignOverview() }
+    }
+
+    func setAutoComment(_ on: Bool) {
+        autoComment = on
+        Store.autoComment = on
+        toast(on ? "已开启自动发表评论" : "已关闭自动发表评论")
+    }
+
+    func setAutoShareLove(_ on: Bool) {
+        autoShareLove = on
+        Store.autoShareLove = on
+        toast(on ? "已开启自动分享热爱" : "已关闭自动分享热爱")
+    }
+
+    func setCommunityAutoTime(_ time: String) {
+        communityAutoTime = time
+        Store.communityAutoTime = time
+        toast("自动社区任务时间已设为每天 \(time)")
+    }
+
+    func saveCommentPool(_ text: String) {
+        commentPool = text
+        Store.commentPool = text
+        let n = LynkClient.commentPoolLines().count
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { toast("已恢复内置评论文案（\(n) 条）") }
+        else { toast("已保存评论文案（\(n) 条）") }
+    }
+
+    private var communityCatchDay: String = ""
+
+    func runCommunityAutoIfDue() async {
+        if !loggedIn || Store.centerToken.isEmpty { return }
+        let f = DateFormatter(); f.dateFormat = "HH:mm"; f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        let hm = f.string(from: Date())
+        let day = LynkClient.todayYmd()
+        if hm < communityAutoTime || communityCatchDay == day { return }
+        let needComment = autoComment && Store.lastCommentDate != day
+        let needShare = autoShareLove && Store.lastShareDate != day
+        if !needComment && !needShare { return }
+        communityCatchDay = day
+        if needComment { _ = await LynkClient.commentDo() }
+        if needShare { _ = await LynkClient.shareLoveDo() }
+        lastCommentDate = Store.lastCommentDate
+        lastCommentMessage = Store.lastCommentMessage
+        lastShareDate = Store.lastShareDate
+        lastShareMessage = Store.lastShareMessage
+        reloadSignLog()
+        await loadSignOverview()
     }
 
     func setAutoSign(_ on: Bool) {
