@@ -1237,7 +1237,9 @@ enum LynkClient {
                 ], body: body)
                 let j = json(txt)
                 if isCenterAuthError(j) {
-                    if attempt == 0 && await refreshCenter() { continue }
+                    if attempt == 0 {
+                        if await refreshCenter() { continue }
+                    }
                     return (false, "登录态已失效，请重新登录")
                 }
                 let msg = nativeMessage(j)
