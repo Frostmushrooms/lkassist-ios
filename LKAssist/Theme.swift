@@ -298,10 +298,10 @@ struct ThemeMiniPreview: View {
 
 private struct MiniHeader: View {
     let title: String
-    let titleHex: Int
+    let titleHex: UInt
     let chip: String
-    let chipBgHex: Int
-    let chipFgHex: Int
+    let chipBgHex: UInt
+    let chipFgHex: UInt
     var mono = false
     var body: some View {
         HStack {
