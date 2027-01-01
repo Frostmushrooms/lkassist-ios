@@ -284,7 +284,7 @@ struct InkServiceView: View {
                         VStack(spacing: 0) {
                             InkServiceRow(icon: "clock.arrow.circlepath", title: "保养履历", sub: "App 内置模板 · 领克维保接口", tint: InkC.blue, bg: InkC.blueBg, border: InkC.blueBorder) { open { showHistory = true } }
                             Rectangle().fill(InkC.line).frame(height: 1)
-                            InkServiceRow(icon: "book.fill", title: "保养手册", sub: "领克官方保养标准", tint: InkC.blue, bg: InkC.blueBg, border: InkC.blueBorder) { open { openURL(urlManual + model.vehicle.vin) } }
+                            InkServiceRow(icon: "book.fill", title: "保养手册", sub: "领克官方保养标准", tint: InkC.blue, bg: InkC.blueBg, border: InkC.blueBorder) { open { nativeRoute = .manual } }
                             Rectangle().fill(InkC.line).frame(height: 1)
                             InkServiceRow(icon: "mappin.and.ellipse", title: "服务网点", sub: "官方门店查询", tint: InkC.greenInk, bg: InkC.greenBg, border: InkC.greenBorder) { open { openURL(urlDealer) } }
                             Rectangle().fill(InkC.line).frame(height: 1)
@@ -335,7 +335,11 @@ struct InkServiceView: View {
                 case .booking: NativeBookingView(onDismiss: { nativeRoute = nil }, onSubmitted: { nativeRoute = .appointments })
                 case .progress: NativeServiceProgressView(onDismiss: { nativeRoute = nil })
                 case .appointments: NativeAppointmentListView(onDismiss: { nativeRoute = nil })
-                case .mall: NativeServiceMallView(onDismiss: { nativeRoute = nil })
+                case .mall: MallBuyFlowView(onDismiss: { nativeRoute = nil })
+                case .manual: ManualNativeView(onDismiss: { nativeRoute = nil }, onOpenOfficialPage: { url in
+                    nativeRoute = nil
+                    openURL(url)
+                })
                 }
             }
             .environmentObject(model)
@@ -515,6 +519,7 @@ struct InkProfileView: View {
     @State private var showAbout = false
     @State private var showAppearance = false
     @State private var showLogout = false
+    @State private var showAccount = false
     @State private var showShare = false
     @State private var showVin = false
 
@@ -537,7 +542,7 @@ struct InkProfileView: View {
             VStack(spacing: 0) {
                 InkHeader(kicker: "ACCOUNT / PILOT", title: "我的", subtitle: "账号、车辆与偏好设置", trailing: AnyView(
                     InkSquareButton(action: {
-                        if model.loggedIn { model.toast("当前账号 \(SkyFmt.maskPhone(model.phone)) · 凭据仅保存在本机") } else { model.showLogin = true }
+                        if model.loggedIn { showAccount = true } else { model.showLogin = true }
                     }) {
                         Image(systemName: "person.fill").font(.system(size: 15, weight: .semibold))
                     }
@@ -578,14 +583,13 @@ struct InkProfileView: View {
                         InkServiceRow(icon: "info.circle.fill", title: "关于冰霜随行", sub: "免责声明 · 用户协议 · 隐私政策", tint: InkC.txt2, bg: InkC.ghost, border: InkC.line2) { showAbout = true }
                         Rectangle().fill(InkC.line).frame(height: 1)
                         InkServiceRow(icon: "checkmark.shield.fill", title: "账号与安全", sub: model.loggedIn ? "凭据仅保存在本机" : "登录后查看账号信息", tint: InkC.txt2, bg: InkC.ghost, border: InkC.line2) {
-                            if model.loggedIn { model.toast("当前账号 \(SkyFmt.maskPhone(model.phone)) · 登录态仅保存在本机") } else { model.showLogin = true }
+                            if model.loggedIn { showAccount = true } else { model.showLogin = true }
                         }
                     }
                 }
                 Spacer().frame(height: 12)
-                if model.loggedIn {
-                    InkButton(title: "退出登录", primary: false, height: 44) { showLogout = true }
-                } else {
+                // 退出登录已移入账号弹窗（与安卓 1.1.22 一致，防误触）
+                if !model.loggedIn {
                     InkButton(title: "登录 / 注册领克账号", height: 44) { model.showLogin = true }
                 }
                 Spacer().frame(height: 10)
@@ -607,6 +611,7 @@ struct InkProfileView: View {
         .sheet(isPresented: $showAbout) { InkAboutSheet().environmentObject(model) }
         .sheet(isPresented: $showShare) { ActivitySheet(items: [DataExport.buildText()]) }
         .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
+        .sheet(isPresented: $showAccount) { InkAccountSheet(onLogout: { showAccount = false; showLogout = true }).environmentObject(model) }
     }
 
     private var profilePanel: some View {
@@ -692,6 +697,54 @@ struct InkAboutSheet: View {
                             }
                         }
                         InkButton(title: "知道了", height: 44) { presentationMode.wrappedValue.dismiss() }
+                    }
+                    .padding(.horizontal, 18).padding(.top, 24)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 账号与安全弹窗（与安卓 1.1.22 墨夜一致：退出登录移入弹窗，防误触）
+struct InkAccountSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.presentationMode) var presentationMode
+    let onLogout: () -> Void
+
+    private var nickName: String {
+        let n = model.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "领克车主" : n
+    }
+
+    var body: some View {
+        ZStack {
+            InkGridBackdrop {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("账号与安全").font(.system(size: 20, weight: .heavy)).foregroundColor(InkC.ink)
+                        Text("当前账号：\(SkyFmt.maskPhone(model.phone)) · 凭据仅保存在本机").font(.system(size: 11.5)).foregroundColor(InkC.sub)
+                        InkPanel(padding: 12) {
+                            VStack(spacing: 2) {
+                                InkKVRow(label: "昵称", value: nickName)
+                                InkKVRow(label: "手机号", value: SkyFmt.maskPhone(model.phone), mono: true)
+                                InkKVRow(label: "登录状态", value: model.loggedIn ? "已登录" : "未登录")
+                            }
+                        }
+                        if model.loggedIn {
+                            Button(action: onLogout) {
+                                Text("退出登录").font(.system(size: 11.5, weight: .heavy)).foregroundColor(InkC.red).kerned(0.2)
+                                    .frame(maxWidth: .infinity).frame(height: 42)
+                                    .background(InkC.redBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(InkC.redBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            Spacer().frame(height: 8)
+                        }
+                        InkButton(title: "关闭", primary: false, height: 40, fontSize: 11.5) { presentationMode.wrappedValue.dismiss() }
+                        Text("点击「退出登录」后还会再弹出确认，防止误触")
+                            .font(.system(size: 9)).foregroundColor(InkC.faint)
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                     .padding(.horizontal, 18).padding(.top, 24)
                 }

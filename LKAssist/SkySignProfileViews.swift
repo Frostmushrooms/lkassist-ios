@@ -615,6 +615,7 @@ struct SkyProfileView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("ui_theme") private var uiTheme = "snow"
     @State private var showLogoutConfirm = false
+    @State private var showAccount = false
     @State private var showAbout = false
     @State private var showAppearance = false
 
@@ -661,6 +662,9 @@ struct SkyProfileView: View {
         .sheet(isPresented: $showAppearance) {
             AppearanceModeSheet().environmentObject(model)
         }
+        .sheet(isPresented: $showAccount) {
+            SkyAccountSheet(onLogout: { showAccount = false; showLogoutConfirm = true }).environmentObject(model)
+        }
     }
 
     private func profileCard(_ v: VehicleInfo) -> some View {
@@ -704,6 +708,7 @@ struct SkyProfileView: View {
                 }
             }
         }
+        .onTapGesture { showAccount = true } // 点头像卡打开账号弹窗（与安卓 1.1.22 晴空一致）
     }
 
     private var accountCard: some View {
@@ -730,13 +735,8 @@ struct SkyProfileView: View {
                     Text("登录后会自动保存当前账号，可随时退出或重新登录。").font(.system(size: 11.5)).foregroundColor(SkyC.sub).padding(.vertical, 4)
                 }
                 Divider().background(SkyC.line).padding(.vertical, 9)
-                HStack(spacing: 9) {
-                    SkySoftButton(title: model.loggedIn ? "切换账号 / 添加" : "去登录", bg: Color(hex: 0xE3EEF8), fg: SkyC.blue, height: 42) {
-                        model.showLogin = true
-                    }
-                    SkySoftButton(title: "退出登录", bg: Color(hex: 0xE3EEF8), fg: model.loggedIn ? SkyC.red : SkyC.faint, height: 42) {
-                        if model.loggedIn { showLogoutConfirm = true } else { model.toast("当前未登录") }
-                    }
+                SkySoftButton(title: "账号与安全", bg: Color(hex: 0xE3EEF8), fg: SkyC.blue, height: 42) {
+                    showAccount = true
                 }
             }
         }
@@ -847,5 +847,76 @@ struct SkyAboutView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - 账号与安全弹窗（与安卓 1.1.22 晴空一致：退出登录移入弹窗，防误触）
+struct SkyAccountSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.presentationMode) var presentationMode
+    let onLogout: () -> Void
+
+    private var nickName: String {
+        let n = model.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "领克车主" : n
+    }
+    private var boundVehicle: String {
+        if !model.vehicle.plate.isEmpty { return model.vehicle.plate }
+        if !model.vehicle.model.isEmpty { return model.vehicle.model }
+        return "未同步"
+    }
+
+    var body: some View {
+        ZStack {
+            SkyBackdrop {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("账号与安全").font(.system(size: 19, weight: .heavy)).foregroundColor(SkyC.ink)
+                                Text("凭据仅保存在本机，用于向领克云端请求本人车辆数据").font(.system(size: 11)).foregroundColor(SkyC.sub)
+                            }
+                            Spacer()
+                        }
+                        GlassCard(padding: 14, radius: 20) {
+                            VStack(spacing: 0) {
+                                SkyAccountKvRow(label: "账号昵称", value: nickName)
+                                Divider().background(SkyC.line)
+                                SkyAccountKvRow(label: "登录手机号", value: SkyFmt.maskPhone(model.phone))
+                                Divider().background(SkyC.line)
+                                SkyAccountKvRow(label: "登录方式", value: "领克账号中心")
+                                Divider().background(SkyC.line)
+                                SkyAccountKvRow(label: "登录状态", value: model.loggedIn ? "已登录" : "未登录")
+                                Divider().background(SkyC.line)
+                                SkyAccountKvRow(label: "绑定车辆", value: boundVehicle)
+                                Divider().background(SkyC.line)
+                                SkyAccountKvRow(label: "VIN", value: model.vehicle.vin.isEmpty ? "未同步" : SkyFmt.maskVin(model.vehicle.vin))
+                            }
+                        }
+                        if model.loggedIn {
+                            SkySoftButton(title: "退出登录", bg: SkyC.redBg, fg: SkyC.red, height: 48, fontSize: 13.5) { onLogout() }
+                        }
+                        SkySoftButton(title: "关闭", bg: Color(hex: 0xE3EEF8), fg: SkyC.blue, height: 46, fontSize: 13) { presentationMode.wrappedValue.dismiss() }
+                        Text("点击「退出登录」后还会再弹出确认，防止误触")
+                            .font(.system(size: 10)).foregroundColor(SkyC.sub)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    .padding(.horizontal, 18).padding(.top, 24)
+                }
+            }
+        }
+    }
+}
+
+private struct SkyAccountKvRow: View {
+    let label: String
+    let value: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label).font(.system(size: 12)).foregroundColor(SkyC.sub)
+            Spacer()
+            Text(value).font(.system(size: 12.5, weight: .bold)).foregroundColor(SkyC.ink).lineLimit(1)
+        }
+        .padding(.vertical, 10)
     }
 }

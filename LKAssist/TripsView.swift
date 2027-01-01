@@ -33,6 +33,8 @@ struct TripItem: Identifiable, Equatable {
     var startAddress: String = ""
     var endAddress: String = ""
     var points: [TripPoint] = []
+    /// 高德驾车路线吸附后的贴路点序列（GCJ-02）；为空表示未吸附、画原始折线。与安卓 1.1.20 TripItem.snappedPoints 一致。
+    var snappedPoints: [TripPoint] = []
     var routeLoading: Bool = false
     var routeLoaded: Bool = false
     var routeError: String? = nil
@@ -303,6 +305,11 @@ final class TripStore: ObservableObject {
             err = error.localizedDescription
         }
         let use = pts.count >= 2 ? pts : item.points
+        // 道路吸附（与安卓 1.1.20 loadTripRoute 一致）：云端采样稀疏（约 1 分钟 1 点），直连必在弯道切角；
+        // 用高德驾车路线接口分批吸附（119 点规模约 8 个请求），结果按 tripId 内存缓存去重；
+        // 任一段失败返回空数组，自动回退原始折线。吸附约增加 4-6 秒，期间 routeLoading 保持 true，
+        // 由「正在获取轨迹…」加载浮层覆盖（与安卓一致）。
+        let snapped = use.count >= 2 ? await TripSnap.snap(tripId: item.tripId, points: use) : []
         let first = use.first, last = use.last
         var sa = item.startAddress
         var ea = item.endAddress
@@ -311,6 +318,7 @@ final class TripStore: ObservableObject {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         var updated = items[i]
         updated.points = use
+        updated.snappedPoints = snapped // 吸附成功时地图优先画贴路路线；为空则回退原始折线（与安卓 1.1.20 一致）
         updated.startLat = first?.lat ?? updated.startLat
         updated.startLng = first?.lng ?? updated.startLng
         updated.endLat = last?.lat ?? updated.endLat
@@ -509,40 +517,53 @@ struct AmapTripMapRepresentable: UIViewRepresentable {
 
     final class Coordinator: NSObject, MKMapViewDelegate {
         private var renderedKey = ""
+        private var regionKey = "" // 仅原始轨迹点集变化时重置视野；吸附结果到达只重绘线，不动用户的平移/缩放
 
         func update(mapView: MKMapView, trip: TripItem) {
             let pts = trip.points
+            let snapped = trip.snappedPoints
+            // 与安卓 1.1.20（TripTileMap）一致：优先画吸附后的贴路路线；无吸附结果时回退原始折线
+            let linePts = snapped.count >= 2 ? snapped : pts
             let first = pts.first
             let last = pts.last
             let mid = pts.count > 2 ? pts[pts.count / 2] : first
-            let key = "\(trip.id)-\(pts.count)-\(first?.lat ?? 0)-\(first?.lng ?? 0)-\(last?.lat ?? 0)-\(last?.lng ?? 0)-\(mid?.lat ?? 0)"
+            let sFirst = snapped.first
+            let sLast = snapped.last
+            // 渲染键包含吸附结果：异步吸附完成后 updateUIView 会带新 trip 进来，触发重绘
+            let key = "\(trip.id)-\(pts.count)-\(first?.lat ?? 0)-\(first?.lng ?? 0)-\(last?.lat ?? 0)-\(last?.lng ?? 0)-\(mid?.lat ?? 0)-\(snapped.count)-\(sFirst?.lat ?? 0)-\(sFirst?.lng ?? 0)-\(sLast?.lat ?? 0)-\(sLast?.lng ?? 0)"
             if key == renderedKey { return }
             renderedKey = key
             mapView.removeOverlays(mapView.overlays.filter { !($0 is AmapTileOverlay) })
             mapView.removeAnnotations(mapView.annotations.filter { !($0 is MKUserLocation) })
-            guard pts.count >= 2 else {
+            guard pts.count >= 2, let f = first, let l = last else {
                 if let p = pts.first {
                     mapView.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lng), latitudinalMeters: 1200, longitudinalMeters: 1200), animated: false)
                 }
                 return
             }
-            let coords = pts.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
+            let coords = linePts.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
             let under = MKPolyline(coordinates: coords, count: coords.count)
             under.title = "route-under"
             let line = MKPolyline(coordinates: coords, count: coords.count)
             line.title = "route"
             mapView.addOverlay(under, level: .aboveLabels)
             mapView.addOverlay(line, level: .aboveLabels)
+            // 起终点标记不变：仍取原始轨迹点的首末点（与安卓 1.1.20 一致，吸附只改折线不改标记）
             let anns: [MKAnnotation] = [
-                TripPointAnnotation(coordinate: coords[0], title: "起", kind: "start"),
-                TripPointAnnotation(coordinate: coords[coords.count - 1], title: "终", kind: "end")
+                TripPointAnnotation(coordinate: CLLocationCoordinate2D(latitude: f.lat, longitude: f.lng), title: "起", kind: "start"),
+                TripPointAnnotation(coordinate: CLLocationCoordinate2D(latitude: l.lat, longitude: l.lng), title: "终", kind: "end")
             ]
             mapView.addAnnotations(anns)
-            let region = TripMapController.region(for: pts)
-            mapView.setRegion(region, animated: false)
-            // 首次创建时地图可能还没完成布局，下一帧再按实际尺寸适配一次
-            DispatchQueue.main.async { [weak mapView] in
-                mapView?.setRegion(region, animated: false)
+            // 视野跟随原始轨迹点包围盒：点集不变（仅吸附结果到达）时不重置区域
+            let pointKey = "\(trip.id)-\(pts.count)-\(f.lat)-\(f.lng)-\(l.lat)-\(l.lng)-\(mid?.lat ?? 0)"
+            if pointKey != regionKey {
+                regionKey = pointKey
+                let region = TripMapController.region(for: pts)
+                mapView.setRegion(region, animated: false)
+                // 首次创建时地图可能还没完成布局，下一帧再按实际尺寸适配一次
+                DispatchQueue.main.async { [weak mapView] in
+                    mapView?.setRegion(region, animated: false)
+                }
             }
         }
 

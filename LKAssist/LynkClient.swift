@@ -792,13 +792,10 @@ enum LynkClient {
     static func execute(_ action: CommandAction) async -> ControlResult {
         var params: [[String: String]] = []
         if let p = action.param { params = [["key": p.0, "value": p.1]] }
-        var r = await control(serviceId: action.serviceId, command: action.command, params: params, durationSec: action.durationSec)
-        if !r.ok && action == .engineStart {
-            // 原厂远程启动优先 RES 空 command/空参数；被拒时再尝试 engStrtType=1
-            let retry = await control(serviceId: "RES", command: "", params: [["key": "engStrtType", "value": "1"]], durationSec: 0)
-            if retry.ok { r = retry }
-        }
-        return r
+        // 与安卓 1.1.21 对齐：引擎启动走 command="start" + operationScheduling.duration=60（见 CommandAction），
+        // 旧的「空 command + engStrtType=1」重试已被实测证伪（车辆端拒收 44053），移除。
+        // 安卓保留的老云 api.xchanger.cn 兜底通道签名已被服务端废弃（连无 body 的 GET 都验签失败），iOS 不再实现。
+        return await control(serviceId: action.serviceId, command: action.command, params: params, durationSec: action.durationSec)
     }
 
     static func queryControlResult(sessionId: String) async throws -> [String: Any] {

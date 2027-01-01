@@ -24,7 +24,8 @@ final class Car360ImageCache {
             var req = URLRequest(url: url)
             req.timeoutInterval = 15
             guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
-            let img = UIImage(data: data).map { clearNearWhiteBackground($0) }
+            // v4 官方透明帧在采集时已隐藏车底阴影并透明背景直出，直接使用；旧白底图才做抠白底
+            let img = UIImage(data: data).map { urlString.contains("/car360_v4/") ? $0 : clearNearWhiteBackground($0) }
             if let img = img {
                 let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
                 self?.cache.setObject(img, forKey: urlString as NSString, cost: cost)
@@ -46,9 +47,10 @@ final class Car360ImageCache {
         if prefetchedKeys.contains(token) { lock.unlock(); return }
         prefetchedKeys.insert(token)
         lock.unlock()
+        let v4 = ["http://nas.sxtvip.top:5050/LKAssist/car360_v4/", "http://10.10.1.6:5050/LKAssist/car360_v4/"]
         let v3 = ["http://nas.sxtvip.top:5050/LKAssist/car360_v3/", "http://10.10.1.6:5050/LKAssist/car360_v3/"]
         let old = ["http://nas.sxtvip.top:5050/LKAssist/car360/", "http://10.10.1.6:5050/LKAssist/car360/"]
-        let bases = preferOld ? (old + v3) : (v3 + old)
+        let bases = preferOld ? (old + v3) : (v4 + v3 + old)
         Task.detached(priority: .utility) { [weak self] in
             guard let self = self else { return }
             let indices = Array(0..<count)
@@ -205,6 +207,10 @@ struct Car360View: View {
         }
         let idx = ((frameIndex % frameCount) + frameCount) % frameCount
         let name = String(format: "%02d.webp", idx)
+        let v4 = [
+            "http://nas.sxtvip.top:5050/LKAssist/car360_v4/",
+            "http://10.10.1.6:5050/LKAssist/car360_v4/"
+        ]
         let v3 = [
             "http://nas.sxtvip.top:5050/LKAssist/car360_v3/",
             "http://10.10.1.6:5050/LKAssist/car360_v3/"
@@ -213,7 +219,7 @@ struct Car360View: View {
             "http://nas.sxtvip.top:5050/LKAssist/car360/",
             "http://10.10.1.6:5050/LKAssist/car360/"
         ]
-        let bases = preferOld ? (old + v3) : (v3 + old)
+        let bases = preferOld ? (old + v3) : (v4 + v3 + old)
         // 已预热过的帧直接同步取出，拖动跟手不卡顿
         for base in bases {
             let suffix = base.contains("car360_v3/") ? "?v=2" : ""

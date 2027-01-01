@@ -466,16 +466,47 @@ final class AppModel: ObservableObject {
             toast("\(action.title)指令已发送，等待车辆执行")
             if !res.sessionId.isEmpty {
                 Task { [weak self] in
-                    var delays: [UInt64] = [800, 1100, 1500, 2000, 2600, 3500]
-                    for (i, d) in delays.enumerated() {
-                        try? await Task.sleep(nanoseconds: d * 1_000_000)
-                        if let q = try? await LynkClient.queryControlResult(sessionId: res.sessionId) {
-                            let status = ((q["data"] as? [String: Any])?["status"] as? String) ?? ""
-                            if !status.isEmpty {
-                                await MainActor.run { self?.lastControlResult = "云端状态 \(status)" }
-                                if i >= 1 { break }
-                            }
+                    // 与安卓 1.1.21 一致：车辆端回执可能 30 秒后才落定（如 3015 响应超时），
+                    // 轮询窗口拉长到约 32 秒；回执附上云端 description，不再只报裸状态码。
+                    var gotReceipt = false
+                    var queryError = ""
+                    var status = ""
+                    var desc = ""
+                    let waits: [UInt64] = [800, 1100, 1500, 2000, 2600, 3500, 5000, 7000, 9000]
+                    for w in waits {
+                        try? await Task.sleep(nanoseconds: w * 1_000_000)
+                        do {
+                            let q = try await LynkClient.queryControlResult(sessionId: res.sessionId)
+                            gotReceipt = true
+                            let d = q["data"] as? [String: Any]
+                            status = (d?["status"] as? String) ?? ""
+                            let m = ((d?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 }) ?? ((d?["msg"] as? String) ?? "")
+                            desc = (d?["description"] as? String) ?? ""
+                            if !m.isEmpty { queryError = m }
+                            if !status.isEmpty && status != "0" { break }
+                        } catch {
+                            queryError = error.localizedDescription
+                            break
                         }
+                    }
+                    var summary = "\(action.title)已受理"
+                    if !status.isEmpty { summary += " · 云端状态 \(status)" }
+                    if !desc.isEmpty { summary += " · \(desc)" }
+                    if !queryError.isEmpty { summary += " · \(queryError)" }
+                    else if !gotReceipt { summary += " · 暂未查到执行回执" }
+                    await MainActor.run { self?.lastControlResult = summary }
+                    let st = status.trimmingCharacters(in: .whitespaces)
+                    if !st.isEmpty && st != "0" && desc.contains("响应超时") {
+                        toast("\(action.title)：云端已下发指令，车辆端没有应答（超时）。官方 App 此刻也可能同样失败，多为车端网络临时问题，请稍后再试")
+                    } else if !st.isEmpty && st != "0" {
+                        var t = "\(action.title)云端回执：状态 \(st)"
+                        if !desc.isEmpty { t += " · \(desc)" }
+                        if !queryError.isEmpty && queryError != st && queryError != desc { t += " · \(queryError)" }
+                        toast(t, error: st == "2" || st.uppercased().contains("FAIL"))
+                    } else if !queryError.isEmpty {
+                        toast("\(action.title)回执查询失败：\(queryError)", error: true)
+                    } else {
+                        toast("\(action.title)已下发，暂未查到执行回执，请稍后刷新车况")
                     }
                 }
             }

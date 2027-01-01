@@ -69,7 +69,12 @@ struct ServiceView: View {
                 case .appointments:
                     NativeAppointmentListView(onDismiss: { nativeRoute = nil })
                 case .mall:
-                    NativeServiceMallView(onDismiss: { nativeRoute = nil })
+                    MallBuyFlowView(onDismiss: { nativeRoute = nil })
+                case .manual:
+                    ManualNativeView(onDismiss: { nativeRoute = nil }, onOpenOfficialPage: { url in
+                        nativeRoute = nil
+                        webTarget = WebTarget(title: "保养手册（领克官方）", url: url)
+                    })
                 }
             }
             .environmentObject(model)
@@ -229,7 +234,7 @@ struct ServiceView: View {
                 VStack(spacing: 0) {
                     MenuListRow(icon: "clock.arrow.circlepath", tint: AppColor.blue, bg: AppColor.blueBg, title: "保养履历", subtitle: "App 内置模板 · 领克维保接口") { openLogged("保养履历", "", native: true) }
                     Divider().padding(.leading, 58)
-                    MenuListRow(icon: "book", tint: AppColor.blue, bg: AppColor.blueBg, title: "保养手册", subtitle: "领克官方保养标准") { openLogged("保养手册", urlManual + model.vehicle.vin) }
+                    MenuListRow(icon: "book", tint: AppColor.blue, bg: AppColor.blueBg, title: "保养手册", subtitle: "领克官方保养标准") { go(.manual) }
                     Divider().padding(.leading, 58)
                     MenuListRow(icon: "mappin.and.ellipse", tint: AppColor.greenInk, bg: AppColor.greenBg, title: "服务网点", subtitle: "官方门店查询") { openLogged("服务网点", urlDealer) }
                     Divider().padding(.leading, 58)

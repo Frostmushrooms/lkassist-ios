@@ -5,6 +5,7 @@ struct ProfileView: View {
     @EnvironmentObject var model: AppModel
     @State private var showAbout = false
     @State private var showLogoutConfirm = false
+    @State private var showAccount = false
     @State private var showVin = false
     @State private var showExport = false
     @State private var showAppearance = false
@@ -63,6 +64,7 @@ struct ProfileView: View {
                         }
                     }
                     .padding(.horizontal, 16)
+                    .onTapGesture { showAccount = true } // 点头像卡打开账号弹窗（与安卓 1.1.22 一致）
 
                     HStack(spacing: 9) {
                         statCard("连续签到", "\(model.streak)", "天")
@@ -109,7 +111,7 @@ struct ProfileView: View {
                             MenuListRow(icon: "person.text.rectangle", tint: AppColor.brand, bg: AppColor.brandSoft,
                                         title: "账号与安全",
                                         subtitle: model.loggedIn ? "已保存账号 · 本机钥匙串记住密码" : "登录后查看账号信息") {
-                                if !model.loggedIn { model.showLogin = true } else { model.toast("凭据仅保存在本机钥匙串") }
+                                if !model.loggedIn { model.showLogin = true } else { showAccount = true }
                             }
                             Divider().padding(.leading, 58)
                             MenuListRow(icon: "clock.arrow.circlepath", tint: AppColor.orange, bg: AppColor.orangeBg,
@@ -163,15 +165,7 @@ struct ProfileView: View {
                         .padding(.horizontal, 14).padding(.vertical, 2)
                     }
 
-                    if model.loggedIn {
-                        AppCard(padding: 0, radius: 18) {
-                            Button(action: { showLogoutConfirm = true }) {
-                                Text("退出登录").font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.redInk)
-                                    .frame(maxWidth: .infinity).frame(height: 48)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
+                    // 退出登录已移入头像/账号弹窗（与安卓 1.1.22 一致，防误触）
                     Text(model.loggedIn ? "登录凭据仅保存在本机 · 不会上传第三方" : "游客模式不请求云端接口、不保存账号信息\n随时可以点击上方按钮登录")
                         .font(.system(size: 10.5)).foregroundColor(AppColor.sub).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                         .padding(.top, 4)
@@ -185,6 +179,7 @@ struct ProfileView: View {
         .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
         .sheet(isPresented: $showExport) { ActivitySheet(items: [DataExport.buildText()]) }
         .sheet(isPresented: $showAppearance) { AppearanceModeSheet() }
+        .sheet(isPresented: $showAccount) { AccountInfoSheet(onLogout: { showAccount = false; showLogoutConfirm = true }).environmentObject(model) }
         .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
             Button("取消", role: .cancel) {}
             Button("退出登录", role: .destructive) { model.logout() }
@@ -265,5 +260,96 @@ private struct AboutView: View {
             .padding(18)
         }
         .background(AppColor.bg.ignoresSafeArea())
+    }
+}
+
+// MARK: - 账号与安全弹窗（与安卓 1.1.22 一致：退出登录移入弹窗，防误触）
+private struct AccountInfoSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.presentationMode) var presentationMode
+    @State private var showVin = false
+    let onLogout: () -> Void
+
+    private var nickName: String {
+        let n = model.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "领克车主" : n
+    }
+    private var boundVehicle: String {
+        if !model.vehicle.plate.isEmpty { return model.vehicle.plate }
+        if !model.vehicle.model.isEmpty { return model.vehicle.model }
+        return "未同步"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("账号与安全").font(.system(size: 19, weight: .heavy)).foregroundColor(AppColor.ink)
+                        Text("凭据仅保存在本机，用于向领克云端请求本人车辆数据").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                    }
+                    Spacer()
+                }
+                AppCard(padding: 0, radius: 16) {
+                    VStack(spacing: 0) {
+                        AccountKvRow(label: "账号昵称", value: nickName)
+                        Divider().padding(.leading, 14)
+                        AccountKvRow(label: "登录手机号", value: maskPhone(model.phone))
+                        Divider().padding(.leading, 14)
+                        AccountKvRow(label: "登录方式", value: "领克账号中心")
+                        Divider().padding(.leading, 14)
+                        AccountKvRow(label: "登录状态", value: model.loggedIn ? "已登录" : "未登录")
+                        Divider().padding(.leading, 14)
+                        AccountKvRow(label: "绑定车辆", value: boundVehicle)
+                        Divider().padding(.leading, 14)
+                        AccountKvRow(label: "VIN", value: model.vehicle.vin.isEmpty ? "未同步" : maskVin(model.vehicle.vin)) {
+                            if !model.vehicle.vin.isEmpty { showVin = true }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                if model.loggedIn {
+                    Button(action: onLogout) {
+                        Text("退出登录").font(.system(size: 14, weight: .heavy)).foregroundColor(AppColor.redInk)
+                            .frame(maxWidth: .infinity).frame(height: 48)
+                            .background(AppColor.redBg).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                Button(action: { presentationMode.wrappedValue.dismiss() }) {
+                    Text("关闭").font(.system(size: 13, weight: .bold)).foregroundColor(AppColor.text2)
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PlainButtonStyle())
+                Text("点击「退出登录」后还会再弹出确认，防止误触")
+                    .font(.system(size: 10)).foregroundColor(AppColor.sub)
+            }
+            .padding(18)
+        }
+        .background(AppColor.bg.ignoresSafeArea())
+        .sheet(isPresented: $showVin) { VinDetailSheet(vin: model.vehicle.vin) }
+    }
+}
+
+private struct AccountKvRow: View {
+    let label: String
+    let value: String
+    var onTap: (() -> Void)? = nil
+    var body: some View {
+        Button(action: { onTap?() }) {
+            HStack(spacing: 6) {
+                Text(label).font(.system(size: 12)).foregroundColor(AppColor.sub)
+                Spacer()
+                Text(value).font(.system(size: 12.5, weight: .bold)).foregroundColor(AppColor.ink).lineLimit(1)
+                if onTap != nil {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(AppColor.sub)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(onTap == nil)
     }
 }

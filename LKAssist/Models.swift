@@ -52,7 +52,9 @@ enum CommandAction: String, CaseIterable {
     var command: String {
         switch self {
         case .lock: return "start"
-        case .engineStart: return ""
+        // 与安卓 1.1.21 一致：GRIC 通道 RES 启动必须 command="start"，
+        // 旧的空 command 会被云端受理后由车辆端拒收（回执 44053 任务执行失败）。
+        case .engineStart: return "start"
         case .engineStop: return "stop"
         default: return ""
         }
@@ -67,7 +69,13 @@ enum CommandAction: String, CaseIterable {
         default: return nil
         }
     }
-    var durationSec: Int { 0 }
+    /// 远程启动需带 operationScheduling.duration=60（安卓 1.1.21 实测），否则车辆端直接拒。
+    var durationSec: Int {
+        switch self {
+        case .engineStart: return 60
+        default: return 0
+        }
+    }
     var confirmTitle: String {
         switch self {
         case .unlock: return "确认解锁车辆？"

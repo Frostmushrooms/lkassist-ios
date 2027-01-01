@@ -2,7 +2,7 @@ import SwiftUI
 import CryptoKit
 
 enum NativeServiceRoute: String, Identifiable {
-    case booking, progress, appointments, mall
+    case booking, progress, appointments, mall, manual
     var id: String { rawValue }
 }
 
@@ -18,9 +18,14 @@ enum NativeServiceError: LocalizedError {
 enum H5ServiceApi {
     private static let apiHost = "https://app-services.lynkco.com.cn"
     private static let dmallHost = "https://api-dmall.lynkco.com"
+    private static let omsHost = "https://api-oms.lynkco.com"
     private static let appCode = "3fa3314998bd4195a9fe2df3e85e6a12"
     private static let authAppId = "AppId=59701c08ed454a43a9b"
     private static let signSecret = "d91dd024e5be4a0097b4df9ae1acaeaf"
+    // 阿里云网关 X-Ca 签名（官方 App 同款）：/aftersaleMall 路径必须用它，
+    // AppCode 在该路径会被网关直接 400 拒绝（A400AC · AppCode authorization is not enabled）。与安卓 1.1.21 同源。
+    private static let gwKey = "203760416"
+    private static let gwSecret = "e1msl9aqd101gfcjpo873hrs5jg752og"
 
     private static func md5(_ s: String) -> String {
         Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -135,6 +140,90 @@ enum H5ServiceApi {
         return data["list"] as? [[String: Any]] ?? []
     }
 
+    /// /aftersaleMall 路径专用：阿里云网关 X-Ca-Key HmacSHA256 签名（官方 App 同款，安卓 1.1.21 同源移植）。
+    static func gwCall(method: String, path: String, params: [String: String] = [:], body: [String: Any]? = nil) async throws -> [String: Any] {
+        let token = Store.centerToken
+        if token.isEmpty { throw NativeServiceError.message("登录状态已失效，请重新登录") }
+        let accept = "application/json; charset=utf-8"
+        let ct = "application/json; charset=utf-8"
+        var rawBody: String? = nil
+        if method == "POST" || method == "PUT" {
+            let payload = body ?? [:]
+            if let d = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes]) {
+                rawBody = String(data: d, encoding: .utf8) ?? "{}"
+            } else { rawBody = "{}" }
+        }
+        let contentMd5: String = {
+            guard let rb = rawBody, !rb.isEmpty else { return "" }
+            return LynkClient.md5B64(rb)
+        }()
+        let date = LynkClient.gmtDate()
+        let nonce = UUID().uuidString
+        let ts = String(Int64(Date().timeIntervalSince1970 * 1000))
+        // 签名串里的 query 用原始值（不编码），URL 里的 query 才编码——与安卓 gwCall 一致
+        let rawQ = params.keys.sorted().map { "\($0)=\(params[$0] ?? "")" }.joined(separator: "&")
+        let resource = path + (rawQ.isEmpty ? "" : "?" + rawQ)
+        var sb = "\(method.uppercased())\n\(accept)\n\(contentMd5)\n\(ct)\n\(date)\n"
+        let signed: [String: String] = ["x-ca-key": gwKey, "x-ca-nonce": nonce, "x-ca-timestamp": ts]
+        for k in signed.keys.sorted() { sb += "\(k):\(signed[k] ?? "")\n" }
+        sb += resource
+        let sig = LynkClient.hmacB64(gwSecret, sb)
+        var urlStr = apiHost + path
+        if !params.isEmpty {
+            let q = params.keys.sorted().map { "\(percent($0))=\(percent(params[$0] ?? ""))" }.joined(separator: "&")
+            urlStr += (urlStr.contains("?") ? "&" : "?") + q
+        }
+        guard let url = URL(string: urlStr) else { throw NativeServiceError.message("请求地址错误") }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 25
+        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(date, forHTTPHeaderField: "date")
+        req.setValue(accept, forHTTPHeaderField: "accept")
+        req.setValue(ct, forHTTPHeaderField: "content-type")
+        req.setValue(gwKey, forHTTPHeaderField: "x-ca-key")
+        req.setValue(nonce, forHTTPHeaderField: "x-ca-nonce")
+        req.setValue(ts, forHTTPHeaderField: "x-ca-timestamp")
+        req.setValue(sig, forHTTPHeaderField: "x-ca-signature")
+        req.setValue("x-ca-nonce,x-ca-key,x-ca-timestamp", forHTTPHeaderField: "x-ca-signature-headers")
+        if !contentMd5.isEmpty { req.setValue(contentMd5, forHTTPHeaderField: "content-md5") }
+        req.setValue(token, forHTTPHeaderField: "token")
+        req.setValue("1", forHTTPHeaderField: "ca_version")
+        req.setValue("https://h5.lynkco.cn", forHTTPHeaderField: "Origin")
+        req.setValue("https://h5.lynkco.cn/", forHTTPHeaderField: "Referer")
+        if let rb = rawBody { req.httpBody = Data(rb.utf8) }
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let http = resp as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
+        if !(200...299).contains(code) {
+            let gwErr = http?.value(forHTTPHeaderField: "X-Ca-Error-Message") ?? ""
+            throw NativeServiceError.message("服务暂时不可用（HTTP \(code)\(gwErr.isEmpty ? "" : " · \(gwErr)")）")
+        }
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw NativeServiceError.message("返回数据格式错误")
+        }
+        let ok = (j["success"] as? Bool ?? false) || ["success", "200", "0"].contains("\(j["code"] ?? "")")
+        if !ok {
+            let msg = (j["message"] as? String) ?? ""
+            throw NativeServiceError.message(msg.isEmpty ? "请求失败" : msg)
+        }
+        return j
+    }
+
+    /// 官方售后 H5 同款：某门店一个月内的可预约日列表（下标=日-1，含 appointmentStatus/scope/discount/appointmentDate）。
+    static func appointmentDays(dealerCode: String, type: Int = 1, beginDate: String, endDate: String) async throws -> [[String: Any]] {
+        let j = try await call(method: "GET", path: "/app/appointment/getAppointmentDay",
+                               params: ["dealerid": dealerCode, "type": "\(type)", "beginDate": beginDate, "endDate": endDate])
+        return j["data"] as? [[String: Any]] ?? []
+    }
+
+    /// 官方售后 H5 同款：某门店某天的可预约时段（periodStartPoint/periodText/isAppoint/totalCapacity/laveCapacity/discount）。
+    static func dealerTimeSections(dealerCode: String, type: Int = 1, date: String) async throws -> [[String: Any]] {
+        let j = try await call(method: "GET", path: "/app/appointment/getDealerAppointmenTimeSection",
+                               params: ["date": date, "dealerCode": dealerCode, "type": "\(type)"])
+        return j["data"] as? [[String: Any]] ?? []
+    }
+
     static func cancelAppointment(code: String, id: String) async throws -> [String: Any] {
         try await call(method: "POST", path: "/app/svc/appointment/invalidForApp/post/v1", body: ["appointmentCode": code, "appointmentId": id])
     }
@@ -164,18 +253,96 @@ enum H5ServiceApi {
         return (arr, total == 0 ? arr.count : total)
     }
 
+    /// 官方 H5 的 NORMAL_SHOP_ID 是动态配置，并非写死的 1100000001（安卓 1.1.21 同源）。
+    static func normalShopId() async throws -> String {
+        let j = try await gwCall(method: "GET", path: "/aftersaleMall/api/common/configuration", params: ["position": "NORMAL_SHOP_ID"])
+        let id = ((j["result"] as? [String: Any])?["content"] as? String) ?? ""
+        if id.trimmingCharacters(in: .whitespaces).isEmpty { throw NativeServiceError.message("读取商铺配置失败") }
+        return id
+    }
+
+    /// 与官方 H5 一致：纯到店预约不经过 render（render 要求取/送车商品至少一项，否则报
+    /// 「取送车商品不能同时为空」），直接用原始 appointmentRequest 调 createOrUpdate：
+    /// { shopId, bizType: 1, appointmentRequest }（无 preOrderId / couponList）。走 X-Ca 网关签名。
     static func submitAppointment(request: [String: Any]) async throws -> [String: Any] {
-        let shopId = "1100000001"
-        let render = try await call(method: "POST", path: "/aftersaleMall/api/multipleOrder/render", body: ["shopId": shopId, "appointmentRequest": request])
-        let result = render["result"] as? [String: Any] ?? render["data"] as? [String: Any] ?? [:]
-        var confirm: [String: Any] = [
-            "shopId": shopId,
-            "bizType": 1,
-            "appointmentRequest": request,
-            "couponList": result["couponList"] as? [Any] ?? []
-        ]
-        if let pre = result["preOrderId"], !(pre is NSNull) { confirm["preOrderId"] = pre }
-        return try await call(method: "POST", path: "/aftersaleMall/api/multipleOrder/createOrUpdate", body: confirm)
+        let shopId = try await normalShopId()
+        let body: [String: Any] = ["shopId": shopId, "bizType": 1, "appointmentRequest": request]
+        return try await gwCall(method: "POST", path: "/aftersaleMall/api/multipleOrder/createOrUpdate", body: body)
+    }
+
+    // MARK: - 服务商城购买链路（与官方 attachment-mall 页面一致，安卓 1.1.22 同源移植）
+    // 商品基础信息 / 动态库存 → 确认订单预览 → 提交订单（OMS）→ 收银台 → 支付状态
+
+    /// 商品基础信息：item、skuList、图片、参数、controlKey。
+    static func mallBasic(itemId: String) async throws -> [String: Any] {
+        let j = try await call(method: "GET", path: "/portal/api/item/render/static/basic/\(itemId)", host: dmallHost, signed: false)
+        return j["data"] as? [String: Any] ?? [:]
+    }
+
+    /// 选中 SKU 的实时价格与库存。
+    static func mallDynamic(itemId: String, skuId: String, userId: String = "") async throws -> [String: Any] {
+        var params = ["provinceId": "110000", "cityId": "110100", "regionId": "110101", "itemId": itemId, "skuId": skuId]
+        if !userId.isEmpty { params["userId"] = userId }
+        let j = try await call(method: "GET", path: "/portal/api/item/render/dynamic", params: params, host: dmallHost, signed: false)
+        return j["data"] as? [String: Any] ?? [:]
+    }
+
+    /// 商品图文详情（WAP，HTML 转纯文本展示）。
+    static func mallDetail(itemId: String) async throws -> [String: Any] {
+        let j = try await call(method: "GET", path: "/portal/api/item/render/static/detail/\(itemId)", params: ["detailKind": "WAP"], host: dmallHost, signed: false)
+        return j["data"] as? [String: Any] ?? [:]
+    }
+
+    /// 确认订单预览：返回地址列表、金额明细、积分抵扣、限购等。
+    static func mallRenderOrder(body: [String: Any]) async throws -> [String: Any] {
+        let j = try await call(method: "POST", path: "/portal/api/trade/buy/render-order", body: body, host: dmallHost, signed: false)
+        return j["data"] as? [String: Any] ?? [:]
+    }
+
+    /// 提交订单（OMS）：返回轮询用请求号（再查 mallOrderResult 直到创建出订单号）。
+    static func mallSubmitOrder(body: [String: Any]) async throws -> String {
+        let j = try await call(method: "POST", path: "/api/out/app/order", body: body, host: omsHost, signed: false)
+        return "\(j["data"] ?? "")"
+    }
+
+    /// 查询下单结果：code=0000 处理中；code=0001 成功，data 为订单号数组。
+    static func mallOrderResult(requestId: String) async throws -> [String: Any] {
+        return try await call(method: "GET", path: "/api/out/app/order/\(requestId)", host: omsHost, signed: false)
+    }
+
+    /// 获取收银台跳转地址。
+    static func mallToPay(orderId: String, payReturnUrl: String) async throws -> String {
+        let body: [String: Any] = ["orderIdList": [orderId], "payReturnUrl": payReturnUrl, "orderSource": "02"]
+        let j = try await call(method: "POST", path: "/api/out/order/pay", body: body, host: omsHost, signed: false)
+        return ((j["data"] as? [String: Any])?["requestUrl"] as? String) ?? ""
+    }
+
+    /// 查询订单是否已支付。
+    static func mallPayStatus(orderId: String) async throws -> Bool {
+        let j = try await call(method: "GET", path: "/portal/api/trade/order/management/buyer/pay-status/\(orderId)", host: dmallHost, signed: false)
+        if let b = j["data"] as? Bool { return b }
+        return "\(j["data"] ?? "")" == "true"
+    }
+
+    /// 该 SKU 已购数量（012 / 016 下单前的限购校验）。
+    static func mallPurchasedQuantity(skuId: String, customerVin: String = "") async throws -> Int {
+        var params = ["bizCode": "spare_part", "skuId": skuId]
+        if !customerVin.isEmpty { params["customerVin"] = customerVin }
+        let j = try await call(method: "GET", path: "/portal/api/trade/order/management/buyer/app/itemPurchasedQuantity", params: params, host: dmallHost, signed: false)
+        let data = j["data"] as? [String: Any] ?? [:]
+        return Int("\(data["result"] ?? 0)") ?? 0
+    }
+
+    /// 服务协议信息（016 服务权益下单前读取）。
+    static func mallAgreementInfo(code: String) async throws -> [String: Any] {
+        let j = try await call(method: "GET", path: "/portal/api/trade/order/agreement/info/getAgreementInfo", params: ["code": code], host: dmallHost, signed: false)
+        return j["data"] as? [String: Any] ?? [:]
+    }
+
+    /// 服务协议阅读上报（016 服务权益下单前调用）。
+    static func mallAgreementReport(code: String, channelCode: String, channelName: String) async throws -> [String: Any] {
+        let body: [String: Any] = ["codes": [code], "channelCode": channelCode, "channelName": channelName]
+        return try await call(method: "POST", path: "/portal/api/trade/order/agreement/info/report", body: body, host: dmallHost, signed: false)
     }
 }
 
@@ -624,6 +791,8 @@ struct NativeBookingView: View {
     @State private var dealerError = ""
     @State private var serviceType = "维修保养"
     @State private var appointmentAt = ""
+    @State private var maintainEndAt = ""
+    @State private var showTimePicker = false
     @State private var problem = ""
     @State private var remark = ""
     @State private var sender = ""
@@ -641,15 +810,16 @@ struct NativeBookingView: View {
 
     private func submit() {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm"; f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        guard f.date(from: appointmentAt.trimmingCharacters(in: .whitespaces)) != nil else { errorText = "时间格式应为 yyyy-MM-dd HH:mm，例如 2027-01-05 10:00"; return }
+        // 与安卓一致：T 分隔符归一为空格；官方时段原串可能含秒，DateFormatter 宽松解析可接受
+        let at = appointmentAt.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "T", with: " ")
+        guard !at.isEmpty, f.date(from: at) != nil else { errorText = "所选时间格式不正确，请重新选择"; return }
         guard !dealer.isEmpty else { errorText = "暂未读取到默认服务门店，请稍后重试"; return }
         let phoneTrim = phone.trimmingCharacters(in: .whitespaces)
         guard phoneTrim.range(of: "^1[1-9]\\d{9}$", options: .regularExpression) != nil else { errorText = "请输入正确的 11 位手机号"; return }
         if sender.trimmingCharacters(in: .whitespaces).isEmpty { errorText = "请填写送修人姓名"; return }
         errorText = ""
         submitting = true
-        let at = appointmentAt.trimmingCharacters(in: .whitespaces)
-        let request: [String: Any] = [
+        var request: [String: Any] = [
             "payType": 0,
             "opSource": 2,
             "opSourceName": "1.0.0",
@@ -663,6 +833,9 @@ struct NativeBookingView: View {
             "dealerInfo": dealer,
             "ownerInfo": NSNull()
         ]
+        // maintainEndAt 用官方时段 periodEndPoint 原串（时段无结束时间时可缺省）——与安卓 1.1.17 一致
+        let endTrim = maintainEndAt.trimmingCharacters(in: .whitespaces)
+        if !endTrim.isEmpty { request["maintainEndAt"] = endTrim }
         Task {
             do {
                 _ = try await H5ServiceApi.submitAppointment(request: request)
@@ -730,7 +903,26 @@ struct NativeBookingView: View {
                         }
                         AppCard(padding: 14, radius: 18) {
                             VStack(alignment: .leading, spacing: 10) {
-                                nativeField("预约到店时间（yyyy-MM-dd HH:mm）", text: $appointmentAt, placeholder: "例如 2027-01-05 10:00")
+                                // 到店时间：官方月历 + 时段选择器（与安卓 1.1.17 一致）
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("预约到店时间").font(.system(size: 11)).foregroundColor(AppColor.sub)
+                                    Button { showTimePicker = true } label: {
+                                        HStack(spacing: 6) {
+                                            // 与安卓一致：显示到分钟（T 归一 + take(16)）
+                                            Text(appointmentAt.isEmpty ? "请选择预约到店时间" : String(appointmentAt.replacingOccurrences(of: "T", with: " ").prefix(16)))
+                                                .font(.system(size: 13.5, weight: .semibold))
+                                                .foregroundColor(appointmentAt.isEmpty ? AppColor.sub : AppColor.ink)
+                                            Spacer()
+                                            Image(systemName: "calendar").font(.system(size: 12, weight: .bold)).foregroundColor(AppColor.brand)
+                                        }
+                                        .padding(.horizontal, 12).frame(height: 42)
+                                        .background(AppColor.bg).clipShape(RoundedRectangle(cornerRadius: 11))
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    if !maintainEndAt.isEmpty {
+                                        Text("时段结束 \(maintainEndAt)").font(.system(size: 10)).foregroundColor(AppColor.sub)
+                                    }
+                                }
                                 nativeField("故障 / 保养需求（选填）", text: $problem, placeholder: "例如 常规保养、检查异响")
                                 nativeField("备注（选填）", text: $remark, placeholder: "例如 希望上午到店")
                                 HStack(spacing: 8) {
@@ -767,6 +959,18 @@ struct NativeBookingView: View {
             sender = model.displayName.isEmpty ? "车主" : model.displayName
             phone = model.phone
             await loadDealer()
+        }
+        .sheet(isPresented: $showTimePicker) {
+            BookingTimePickerSheet(
+                dealerCode: (dealer["dealerCode"] as? String) ?? "",
+                initial: appointmentAt,
+                onClose: { showTimePicker = false },
+                onConfirm: { start, end in
+                    appointmentAt = start
+                    maintainEndAt = end
+                    showTimePicker = false
+                }
+            )
         }
     }
 
