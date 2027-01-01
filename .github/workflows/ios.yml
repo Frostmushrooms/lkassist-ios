@@ -27,10 +27,14 @@ jobs:
           xcodebuild -project LKAssist.xcodeproj -scheme LKAssist -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build | tail -n 80
       - name: Package unsigned IPA
         run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" LKAssist/Info.plist)
+          if [ -z "$VERSION" ]; then echo "::error::Failed to read version from LKAssist/Info.plist"; exit 1; fi
+          echo "IPA_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Packaging iOS $VERSION unsigned IPA"
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/LKAssist.app Payload/
-          zip -r LKAssist-unsigned.ipa Payload
+          zip -r "LKAssist-${VERSION}-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: LKAssist-unsigned
-          path: LKAssist-unsigned.ipa
+          name: LKAssist-${{ env.IPA_VERSION }}-unsigned
+          path: LKAssist-${{ env.IPA_VERSION }}-unsigned.ipa
