@@ -89,7 +89,7 @@ private struct ManualHiddenWebView: UIViewRepresentable {
         wv.backgroundColor = .clear
         wv.alpha = 0                       // 不可见：仅后台读取数据
         wv.isUserInteractionEnabled = false
-        wv.isScrollEnabled = false
+        wv.scrollView.isScrollEnabled = false // 滚动属性在 scrollView 上，WKWebView 本身没有 isScrollEnabled
         // 不在此处加载：统一在 updateUIView 里按 url/attempt 加载，避免 VIN 未同步时误加载
         return wv
     }
