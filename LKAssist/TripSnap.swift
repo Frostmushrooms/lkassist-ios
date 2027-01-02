@@ -61,9 +61,10 @@ enum TripSnap {
     /// 单段驾车路线：高德 v3 direction/driving，origin + ≤15 途经点 + destination，拼接所有 steps 的 polyline。
     /// 请求参数与安卓 AmapGeo.requestRoute 完全一致：strategy=0&alternatives=0&output=json，坐标格式 "lng,lat"。
     private static func requestRoute(origin: TripPoint, dest: TripPoint, waypoints: [TripPoint]) async -> [TripPoint]? {
-        // 安卓用 "|" 直连途经点；iOS 17+ 的 URL 解析器不接受裸 "|"，
-        // 这里用等价百分号编码 %7C，高德服务端解码后仍是 "|"，参数语义与安卓一致。
-        let wps = waypoints.map { String(format: "%.6f,%.6f", $0.lng, $0.lat) }.joined(separator: "%7C")
+        // 高德 v3 驾车接口 waypoints 多途经点用 ";" 分隔（百分号编码 %3B，URL 解析器同样接受）；
+        // 实测 "|" / %7C 会被服务端静默忽略，整段退化为 origin→destination 直线规划，
+        // 绕行段（如绕湖）吸附会偏离真实轨迹。与安卓 1.1.27 修复一致。
+        let wps = waypoints.map { String(format: "%.6f,%.6f", $0.lng, $0.lat) }.joined(separator: "%3B")
         var qs = "key=\(TripService.AMAP_KEY)"
             + "&origin=" + String(format: "%.6f,%.6f", origin.lng, origin.lat)
             + "&destination=" + String(format: "%.6f,%.6f", dest.lng, dest.lat)
