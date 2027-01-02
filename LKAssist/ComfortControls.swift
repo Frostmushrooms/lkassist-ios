@@ -337,14 +337,13 @@ struct WinCell: View {
     let pos: Int?
 
     var body: some View {
-        let text: String
-        let color: Color
-        if let p = pos {
-            if p <= 0 { text = "已关"; color = AppColor.greenInk }
-            else { text = "开 \(p)%"; color = AppColor.orange }
-        } else {
-            text = "—"; color = AppColor.sub
-        }
+        // ViewBuilder 闭包内不能 if/else 赋值，先经局部闭包算出元组
+        let (text, color): (String, Color) = {
+            if let p = pos {
+                return p <= 0 ? ("已关", AppColor.greenInk) : ("开 \(p)%", AppColor.orange)
+            }
+            return ("—", AppColor.sub)
+        }()
         VStack(spacing: 3) {
             Text(name).font(.system(size: 9, weight: .bold)).foregroundColor(AppColor.sub)
             Text(text).font(.system(size: 9.5, weight: .heavy)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.8)
@@ -361,15 +360,15 @@ struct SunroofCell: View {
     let sunroof: String?
 
     var body: some View {
-        let text: String
-        let color: Color
-        if let s = sunroof {
-            if s == "已关闭" { text = "已关"; color = AppColor.greenInk }
-            else if s == "已开启" { text = "开启"; color = AppColor.orange }
-            else { text = s; color = AppColor.sub }
-        } else {
-            text = "—"; color = AppColor.sub
-        }
+        // ViewBuilder 闭包内不能 if/else 赋值，先经局部闭包算出元组
+        let (text, color): (String, Color) = {
+            if let s = sunroof {
+                if s == "已关闭" { return ("已关", AppColor.greenInk) }
+                if s == "已开启" { return ("开启", AppColor.orange) }
+                return (s, AppColor.sub)
+            }
+            return ("—", AppColor.sub)
+        }()
         VStack(spacing: 3) {
             Text("天窗").font(.system(size: 9, weight: .bold)).foregroundColor(AppColor.sub)
             Text(text).font(.system(size: 9.5, weight: .heavy)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.8)
