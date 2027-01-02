@@ -99,6 +99,71 @@ enum CommandAction: String, CaseIterable {
     var needsConfirm: Bool { self == .unlock || self == .engineStart }
 }
 
+/// 远程舒适指令：车窗 RWS / 空调 RCE（对齐安卓 1.1.25 RemoteComfort；协议与 GRIC 云端车控通道一致，
+/// 与参考实现 LynkCloudClient.sendRemoteControl 逐键相同。空调温度由用户在面板动态选择，故不并入 CommandAction。）
+struct RemoteComfort {
+    enum Kind { case windowOpen, windowVent, windowClose, acOn, acOff }
+
+    let kind: Kind
+    let tempC: Int
+
+    init(_ kind: Kind, tempC: Int = 22) {
+        self.kind = kind
+        self.tempC = tempC
+    }
+
+    /// 温度统一钳制在 17–32℃（与安卓/参考协议一致）。
+    var temp: Int { min(max(tempC, 17), 32) }
+
+    var serviceId: String { (kind == .acOn || kind == .acOff) ? "RCE" : "RWS" }
+
+    var command: String { (kind == .windowClose || kind == .acOff) ? "stop" : "start" }
+
+    /// 仅「开启空调」需要二次确认（会唤醒车辆、消耗油量/电量）；车窗类指令与鸣笛/闪灯同级，直接执行。
+    var isConfirmRequired: Bool { kind == .acOn }
+
+    var title: String {
+        switch kind {
+        case .windowOpen: return "打开车窗"
+        case .windowVent: return "一键透气"
+        case .windowClose: return "关闭车窗"
+        case .acOn: return "开启空调 \(temp)℃"
+        case .acOff: return "关闭空调"
+        }
+    }
+
+    var confirmTitle: String {
+        switch kind {
+        case .acOn: return "确认开启远程空调？"
+        case .windowOpen: return "确认打开全部车窗？"
+        case .windowVent: return "确认一键透气？"
+        case .windowClose: return "确认关闭全部车窗？"
+        case .acOff: return "确认关闭空调？"
+        }
+    }
+
+    var confirmText: String {
+        switch kind {
+        case .windowOpen: return "将把四扇车窗全部降下，请确认天气与周边安全；离车前记得关闭。"
+        case .windowVent: return "将把四扇车窗微降留缝通风换气，请留意天气及周边安全；锁车后不会自动关闭。"
+        case .windowClose: return "将把四扇车窗全部升起关闭，请确认车内无人、物品在车窗内侧。"
+        case .acOn: return "将以 \(temp)℃ 开启空调（制冷/制热由车辆按温度自动执行），车辆会同步启动并消耗油量/电量。请确认车辆停在安全位置。"
+        case .acOff: return "将发送远程关闭空调指令，空调会同步停止工作。"
+        }
+    }
+
+    /// 云端参数：车窗 rws=all/ventilate；空调 rce.conditioner=1 + rce.temp + rce（与安卓逐键一致）。
+    var params: [[String: String]] {
+        switch kind {
+        case .windowOpen: return [["key": "rws", "value": "all"]]
+        case .windowVent: return [["key": "rws", "value": "ventilate"]]
+        case .windowClose: return [["key": "rws", "value": "all"]]
+        case .acOn: return [["key": "rce.conditioner", "value": "1"], ["key": "rce.temp", "value": "\(temp)"], ["key": "rce", "value": "\(temp)"]]
+        case .acOff: return []
+        }
+    }
+}
+
 /// 将毫秒差格式化为「x天x小时 / x小时x分 / x分钟」。
 func formatParkDuration(_ diffMs: Double) -> String? {
     guard diffMs >= 0, diffMs.isFinite else { return nil }
@@ -146,6 +211,13 @@ struct VehicleExtras {
     var parkStartMs: Double?
     var updatedText: String?
     var engineRunning: Bool = false
+    // 车窗/空调面板（对齐安卓 1.1.25）：逐扇车窗开度 0–100、空调开关与云端目标温度
+    var winPosDriver: Int?
+    var winPosPassenger: Int?
+    var winPosDriverRear: Int?
+    var winPosPassengerRear: Int?
+    var acOn: Bool?
+    var acTargetTemp: Int?
 
     static func norm(_ k: String) -> String {
         k.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: "")
@@ -230,6 +302,29 @@ struct VehicleExtras {
         let winVals = winKeys.compactMap { primitive(climate?[$0]) }
         if !winVals.isEmpty { out.window = winVals.contains(where: { $0 != "0" && $0 != "false" }) ? "有车窗未关" : "全部关闭" }
         if let sr = primitive(climate?["sunroofOpenStatus"]) { out.sunroof = sr == "1" ? "已关闭" : sr == "0" ? "已开启" : nil }
+
+        // 逐扇车窗开度：云端可能给 0–1 小数、0–100 百分比或 0–4096 原始值，统一归一成 0–100（对齐安卓 1.1.25）
+        func winPosOf(_ raw: Any?) -> Int? {
+            guard let s = primitive(raw), let d = Double(s) else { return nil }
+            if d < 0 { return 0 }
+            let pct: Double
+            if d <= 1.0 { pct = d * 100.0 }
+            else if d <= 100.0 { pct = d }
+            else if d <= 4096.0 { pct = d * 100.0 / 4096.0 }
+            else { return nil }
+            return min(100, max(0, Int(pct.rounded())))
+        }
+        out.winPosDriver = winPosOf(climate?["winPosDriver"])
+        out.winPosPassenger = winPosOf(climate?["winPosPassenger"])
+        out.winPosDriverRear = winPosOf(climate?["winPosDriverRear"])
+        out.winPosPassengerRear = winPosOf(climate?["winPosPassengerRear"])
+        // 空调开关：climateStatus.preClimateActive（"true"/"1" = 已开启），缺失不臆造状态
+        if let p = preClimate { out.acOn = (p.lowercased() == "true" || p == "1") }
+        // 云端目标温度（如有）：用于面板温度初值（别名与 15–35 钳制与安卓一致）
+        if let first = ["acTargetTemp", "targetTemp", "setTemp", "acTemp", "driverSetTemp", "climateTargetTemp"].compactMap({ primitive(climate?[$0]) }).first, let d = Double(first) {
+            let t = Int(d)
+            if (15...35).contains(t) { out.acTargetTemp = t }
+        }
 
         let temps = ["tyreTempDriver", "tyreTempPassenger", "tyreTempDriverRear", "tyreTempPassengerRear"].compactMap { primitive(findValue(root, aliases: [norm($0)])) }
         let tempWarns = ["tyreTempWarningDriver", "tyreTempWarningPassenger", "tyreTempWarningDriverRear", "tyreTempWarningPassengerRear"].compactMap { primitive(findValue(root, aliases: [norm($0)])) }

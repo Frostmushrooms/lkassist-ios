@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import WidgetKit
 
 @MainActor
 struct SkyLogItem: Identifiable {
@@ -34,6 +35,12 @@ final class AppModel: ObservableObject {
     @Published var fuelStartForm: Bool = false
     @Published var pendingWidgetAction: CommandAction? = nil
     @Published var commandInProgress: CommandAction? = nil
+    // 全部控制面板（车窗 RWS / 空调 RCE），对齐安卓 1.1.25
+    @Published var showAllControls: Bool = false
+    @Published var comfortPending: RemoteComfort? = nil
+    @Published var comfortError: String? = nil
+    @Published var comfortTemp: Int = 22
+    private var comfortTempSeeded: Bool = false
 
     // 签到
     @Published var signedToday: Bool = false
@@ -464,6 +471,10 @@ final class AppModel: ObservableObject {
             if action == .lock { Store.lockState = "locked"; loadVehicleFromStore() }
             else if action == .unlock { Store.lockState = "unlocked"; loadVehicleFromStore() }
             toast("\(action.title)指令已发送，等待车辆执行")
+            // 车控后云端状态有延迟：立即刷新小组件快照并安排 5s/15s 回读刷新（对齐安卓 1.1.26）
+            refreshWidgetSnapshot()
+            WidgetCenter.shared.reloadAllTimelines()
+            schedulePostControlSync()
             if !res.sessionId.isEmpty {
                 Task { [weak self] in
                     // 与安卓 1.1.21 一致：车辆端回执可能 30 秒后才落定（如 3015 响应超时），
@@ -518,6 +529,64 @@ final class AppModel: ObservableObject {
         } else {
             lastControlResult = res.msg
             toast("\(action.title)失败：\(res.msg)", error: true)
+        }
+    }
+
+    // MARK: - 全部控制（车窗 RWS / 空调 RCE，对齐安卓 1.1.25）
+
+    /// 打开「全部控制」面板；温度初值取云端目标温度（无则 22℃），之后保留用户选择（与安卓一致）。
+    func openAllControls() {
+        if !comfortTempSeeded {
+            comfortTemp = min(max(extras.acTargetTemp ?? 22, 17), 32)
+            comfortTempSeeded = true
+        }
+        showAllControls = true
+    }
+
+    /// 远程舒适指令（车窗 RWS / 空调 RCE）：独立于主车控 CommandAction 流程，温度动态指定。
+    /// 不做回执轮询（与安卓一致）：下发结果即最终结果，车窗/空调状态随车况回读自动回显。
+    func executeComfort(_ comfort: RemoteComfort) {
+        if !loggedIn { showLogin = true; return }
+        if comfortPending != nil { return }
+        if commandInProgress != nil { toast("上一条指令执行中，请稍候"); return }
+        if Store.vin.isEmpty { toast("还没有同步到车辆", error: true); return }
+        comfortPending = comfort
+        comfortError = nil
+        Task {
+            let res = await LynkClient.control(serviceId: comfort.serviceId, command: comfort.command, params: comfort.params, durationSec: 0)
+            if !res.ok {
+                comfortPending = nil
+                comfortError = res.msg
+                toast("\(comfort.title)失败：\(res.msg)", error: true)
+                return
+            }
+            comfortPending = nil
+            refreshWidgetSnapshot()
+            WidgetCenter.shared.reloadAllTimelines()
+            toast("\(comfort.title)指令已发送，等待车辆执行")
+            lastControlTitle = comfort.title
+            lastControlResult = "指令已下发"
+            // 车控后云端状态有延迟：后台回读几次（1.5s/3s/5.5s，与安卓一致），
+            // 小组件另按 5s/15s 回读刷新（对齐安卓 1.1.26）
+            schedulePostControlSync()
+            Task {
+                for w: UInt64 in [1500, 3000, 5500] {
+                    try? await Task.sleep(nanoseconds: w * 1_000_000)
+                    if loggedIn { await refreshCloud(loud: false, full: false) }
+                }
+            }
+        }
+    }
+
+    /// 车控指令下发后 5s/15s 各回读一次车况并刷新小组件（对齐安卓 1.1.26 schedulePostControlSync）。
+    func schedulePostControlSync() {
+        Task {
+            for w: UInt64 in [5_000_000_000, 15_000_000_000] {
+                try? await Task.sleep(nanoseconds: w)
+                if !loggedIn { return }
+                await refreshCloud(loud: false, full: false)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 

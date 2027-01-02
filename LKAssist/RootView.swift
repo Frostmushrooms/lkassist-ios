@@ -50,6 +50,10 @@ struct RootView: View {
                 }
                 .allowsHitTesting(false)
             }
+            // 「全部控制」半屏面板（车窗 RWS / 空调 RCE），三套壳共用，蒙在页签栏之上（对齐安卓 Dialog 层级）
+            if model.showAllControls {
+                AllControlsSheet(onDismiss: { model.showAllControls = false })
+            }
         }
         .fullScreenCover(isPresented: $model.showLogin) {
             LoginView()

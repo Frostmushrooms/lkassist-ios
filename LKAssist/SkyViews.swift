@@ -145,7 +145,13 @@ struct SkyCarView: View {
                     controlButton(icon: "bell.and.waves.left.and.right.fill", label: "鸣笛闪灯", primary: false, busy: model.commandInProgress == .both) { trigger(.both) }
                     controlButton(icon: "power", label: ex.engineRunning ? "熄火" : "启动", primary: ex.engineRunning, busy: model.commandInProgress == engineAction) { trigger(engineAction) }
                 }
-                .padding(.horizontal, 8).padding(.bottom, 12)
+                .padding(.horizontal, 8).padding(.bottom, 4)
+                // 全部控制：车窗（RWS）/ 空调（RCE）半屏面板；右对齐胶囊入口（对齐安卓 1.1.25）
+                HStack {
+                    Spacer()
+                    ComfortEntryButton(style: .sky) { model.openAllControls() }
+                }
+                .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 6)
                 if !model.lastControlTitle.isEmpty {
                     Text("最近车控：\(model.lastControlTitle) · \(model.lastControlResult)")
                         .font(.system(size: 10)).foregroundColor(SkyC.sub).lineLimit(2)

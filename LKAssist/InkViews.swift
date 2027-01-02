@@ -57,6 +57,12 @@ struct InkCarView: View {
                 heroPanel
                 if !guest, let err = model.syncError { syncBanner(err) }
                 commandDeck
+                // 全部控制：车窗（RWS）/ 空调（RCE）半屏面板；右对齐胶囊入口（对齐安卓 1.1.25）
+                HStack {
+                    Spacer()
+                    ComfortEntryButton(style: .ink) { model.openAllControls() }
+                }
+                .padding(.horizontal, 4)
                 fuelDoorPanel
                 indexPanel
             }

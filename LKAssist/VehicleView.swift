@@ -187,6 +187,12 @@ struct VehicleView: View {
             Divider().background(AppColor.line)
             Spacer().frame(height: snow ? 9 : 6)
             actionRow
+            // 全部控制：车窗（RWS）/ 空调（RCE）半屏面板；右对齐胶囊入口（对齐安卓 1.1.25）
+            HStack {
+                Spacer()
+                ComfortEntryButton(style: .classic) { model.openAllControls() }
+            }
+            .padding(.horizontal, 4).padding(.top, 9)
             if !model.lastControlTitle.isEmpty {
                 Text("最近车控：\(model.lastControlTitle) · \(model.lastControlResult)")
                     .font(.system(size: 10)).foregroundColor(AppColor.sub).lineLimit(2).padding(.top, 6)
