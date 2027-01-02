@@ -123,11 +123,10 @@ struct AllControlsSheet: View {
     }
 
     private var acPill: (text: String, color: Color, bg: Color) {
-        switch extras.acOn {
-        case true: return ("运行中", AppColor.greenInk, AppColor.greenBg)
-        case false: return ("未开启", AppColor.slate, AppColor.slateBg)
-        case nil: return ("暂无数据", AppColor.sub, AppColor.slateBg)
+        if let on = extras.acOn {
+            return on ? ("运行中", AppColor.greenInk, AppColor.greenBg) : ("未开启", AppColor.slate, AppColor.slateBg)
         }
+        return ("暂无数据", AppColor.sub, AppColor.slateBg)
     }
 
     private var modeText: String {
