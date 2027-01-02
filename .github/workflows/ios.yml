@@ -25,6 +25,16 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project LKAssist.xcodeproj -scheme LKAssist -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build | tail -n 80
+      - name: Embed App Group entitlements (ad-hoc)
+        run: |
+          # 未签名 IPA 用 ad-hoc 签名把 App Group  entitlement 记录进包体（先扩展后主 App），
+          # 客户侧签名工具（Sideloadly/AltStore 等）可据此保留权限；最终是否生效仍取决于客户
+          # 签名证书是否携带 App Group（免费个人账号不提供）。
+          set -o pipefail
+          APP=build/Build/Products/Release-iphoneos/LKAssist.app
+          codesign --force --sign - --entitlements SuixingWidgets/SuixingWidgets.entitlements "$APP/PlugIns/SuixingWidgets.appex"
+          codesign --force --sign - --entitlements LKAssist/LKAssist.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | tail -n 5
       - name: Package unsigned IPA
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" LKAssist/Info.plist)
