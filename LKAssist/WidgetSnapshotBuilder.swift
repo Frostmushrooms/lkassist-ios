@@ -1,7 +1,9 @@
 import Foundation
+import WidgetKit
 
 extension AppModel {
     func refreshWidgetSnapshot() {
+        let prev = WidgetSharedStore.load()
         let e = extras
         let v = vehicle
         let logged = loggedIn
@@ -118,5 +120,22 @@ extension AppModel {
             snap.fuelLatest = "最近加油 \(f.string(from: Date(timeIntervalSince1970: last.timeMs / 1000))) · \(FuelLogEngine.num(last.liters, 1)) L · ¥\(FuelLogEngine.money(last.amount))"
         }
         WidgetSharedStore.save(snap)
+        // 展示内容签名变化才重载小组件时间线（登录态/锁车/续航/保养/油耗/停放等真实状态变化）；
+        // 「更新于」分钟级时间戳不入签名（小组件自带 30 分钟时间线策略自愈），避免 10 秒级自动刷新
+        // 高频打爆 WidgetKit 刷新预算。登录/登出另有强制重载。
+        if widgetSignature(snap) != widgetSignature(prev) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
+}
+
+/// 小组件实际展示字段签名：变化即触发 reloadAllTimelines（见 refreshWidgetSnapshot）。
+private func widgetSignature(_ s: WidgetSnapshot) -> String {
+    [
+        s.loggedIn.description, s.model, s.plate, s.lockText, s.rangeKm.description,
+        s.fuelText, s.fuelPct?.description ?? "-",
+        s.maintHasData.description, s.maintDateText, s.maintProgressText, s.maintRemainText,
+        s.fuelCount.description, s.fuelSub, s.fuelLatest,
+        s.parkAddress, s.parkSub, s.parkDuration, s.parkBattery,
+    ].joined(separator: "|")
 }

@@ -281,6 +281,7 @@ final class AppModel: ObservableObject {
         authError = nil
         toast(auto ? "已自动登录" : "登录成功")
         refreshWidgetSnapshot()
+        WidgetCenter.shared.reloadAllTimelines()
         startAutoRefresh()
         Task {
             await loadUserInfo()
@@ -322,6 +323,7 @@ final class AppModel: ObservableObject {
         showFuelLog = false
         fuelStartForm = false
         refreshWidgetSnapshot()
+        WidgetCenter.shared.reloadAllTimelines()
         toast("已退出登录，当前为游客体验")
     }
 
